@@ -1,0 +1,35 @@
+import json
+
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
+from fastapi.responses import PlainTextResponse
+
+from app import db, handler
+from app.config import env
+from app.services import whatsapp
+
+app = FastAPI(title="Stop Procrastinating")
+
+
+@app.get("/health")
+def health():
+    return {"ok": True}
+
+
+@app.get("/webhook")
+def verify(request: Request):
+    q = request.query_params
+    token = env("WHATSAPP_VERIFY_TOKEN")
+    if token and q.get("hub.mode") == "subscribe" and q.get("hub.verify_token") == token:
+        return PlainTextResponse(q.get("hub.challenge", ""))
+    raise HTTPException(403)
+
+
+@app.post("/webhook")
+async def receive(request: Request, tasks: BackgroundTasks):
+    body = await request.body()
+    if not whatsapp.valid_signature(body, request.headers.get("x-hub-signature-256")):
+        raise HTTPException(401)
+    for msg in whatsapp.messages(json.loads(body)):
+        if db.first_time(msg["id"]):
+            tasks.add_task(handler.handle, msg)
+    return {"ok": True}
