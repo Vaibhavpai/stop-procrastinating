@@ -1,0 +1,1410 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, MotionConfig, motion } from "framer-motion";
+import {
+  ArrowRight,
+  Calendar,
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  Flame,
+  LayoutDashboard,
+  ListTodo,
+  Menu,
+  MessageSquare,
+  Paperclip,
+  Phone,
+  Plus,
+  Search,
+  Send,
+  Settings,
+  Sparkles,
+  StickyNote,
+  Timer,
+  Trash2,
+  Users,
+  X,
+  Zap,
+} from "lucide-react";
+import { api, fmtDue, fmtHour, initials, plusMinutesIST, toISTIso } from "./api.js";
+
+const WORKSPACE_NAV = [
+  { id: "today", label: "Overview", icon: LayoutDashboard },
+  { id: "tasks", label: "Tasks", icon: ListTodo },
+  { id: "chat", label: "Assistant", icon: MessageSquare },
+  { id: "notes", label: "Memory", icon: StickyNote },
+];
+const ACCOUNT_NAV = [{ id: "profile", label: "Profile & Settings", icon: Settings }];
+const PAGE_META = {
+  today: { title: "Overview", sub: "Focus on one tiny step right now." },
+  tasks: { title: "Tasks", sub: "Break big tasks down, reschedule, or send to Google Calendar." },
+  chat: { title: "Assistant", sub: "Same LangGraph agent as WhatsApp — plus bill/PDF uploads." },
+  notes: { title: "Memory", sub: "Semantic notes and document recall powered by pgvector." },
+  profile: { title: "Profile & Settings", sub: "Manage your schedule, buddy links, and call nudges." },
+};
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const VIEW_T = { duration: 0.22, ease: [0.22, 1, 0.36, 1] };
+
+function linkify(text) {
+  return String(text)
+    .split(/(https?:\/\/[^\s]+)/g)
+    .map((part, i) =>
+      /^https?:\/\//.test(part) ? (
+        <a key={i} href={part} target="_blank" rel="noopener noreferrer">
+          {part}
+        </a>
+      ) : (
+        <React.Fragment key={i}>{part}</React.Fragment>
+      )
+    );
+}
+
+export default function App() {
+  const [tab, setTab] = useState("today");
+  const [navOpen, setNavOpen] = useState(false);
+  const [data, setData] = useState(null);
+  const [loadError, setLoadError] = useState("");
+  const [toast, setToast] = useState(null);
+  const [queuedPrompt, setQueuedPrompt] = useState("");
+  const [sprintSec, setSprintSec] = useState(0);
+  const toastTimer = useRef(null);
+
+  const showToast = useCallback((text, kind = "") => {
+    setToast({ text, kind });
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 3200);
+  }, []);
+
+  const refresh = useCallback(async () => {
+    const d = await api("/api/me");
+    setData(d);
+    setLoadError("");
+    return d;
+  }, []);
+
+  useEffect(() => {
+    refresh().catch((e) => setLoadError(e.message));
+  }, [refresh]);
+
+  useEffect(() => {
+    if (!data?.sprint?.ends) {
+      setSprintSec(0);
+      return;
+    }
+    const endMs = new Date(data.sprint.ends).getTime();
+    const tick = () => setSprintSec(Math.max(0, Math.ceil((endMs - Date.now()) / 1000)));
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [data?.sprint?.ends]);
+
+  const sortedTasks = useMemo(() => {
+    if (!data?.tasks) return [];
+    return [...data.tasks].sort((a, b) => (a.due || "9").localeCompare(b.due || "9"));
+  }, [data]);
+
+  const selectTab = (id) => {
+    setTab(id);
+    setNavOpen(false);
+  };
+
+  if (loadError && !data) {
+    return <div className="center-screen">{loadError}</div>;
+  }
+
+  if (!data) {
+    return <div className="center-screen">Loading workspace…</div>;
+  }
+
+  const meta = PAGE_META[tab];
+  const weekDone = data.week.reduce((a, b) => a + b, 0);
+  const sprintText = `${String(Math.floor(sprintSec / 60)).padStart(2, "0")}:${String(
+    sprintSec % 60
+  ).padStart(2, "0")}`;
+
+  const renderNavItem = ({ id, label, icon: Icon }) => {
+    const active = tab === id;
+    return (
+      <button
+        key={id}
+        type="button"
+        className={`nav-item${active ? " active" : ""}`}
+        aria-current={active ? "page" : undefined}
+        onClick={() => selectTab(id)}
+      >
+        {active && (
+          <>
+            <motion.span
+              layoutId="side-bg"
+              className="nav-active-bg"
+              transition={{ type: "spring", stiffness: 460, damping: 36 }}
+            />
+            <motion.span
+              layoutId="side-bar"
+              className="nav-active-bar"
+              transition={{ type: "spring", stiffness: 460, damping: 36 }}
+            />
+          </>
+        )}
+        <span className="nav-content">
+          <Icon size={17} />
+          <span>{label}</span>
+        </span>
+        {id === "tasks" && data.tasks.length > 0 && <span className="nav-badge">{data.tasks.length}</span>}
+      </button>
+    );
+  };
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <div className="app-shell">
+        {navOpen && <div className="scrim" onClick={() => setNavOpen(false)} />}
+
+        <aside className={`sidebar${navOpen ? " open" : ""}`} aria-label="Sidebar navigation">
+          <div className="brand-row">
+            <div className="brand-mark" aria-hidden="true">
+              <Zap size={17} strokeWidth={2.6} />
+            </div>
+            <div>
+              <div className="brand-name">Stop Procrastinating</div>
+              <span className="brand-sub">Focus workspace</span>
+            </div>
+          </div>
+
+          <div className="nav-group">
+            <div className="nav-heading">Workspace</div>
+            {WORKSPACE_NAV.map(renderNavItem)}
+          </div>
+
+          <div className="nav-group" style={{ marginTop: "1.1rem" }}>
+            <div className="nav-heading">Account</div>
+            {ACCOUNT_NAV.map(renderNavItem)}
+          </div>
+
+          {sprintSec > 0 && (
+            <button type="button" className="sidebar-sprint" onClick={() => selectTab("today")}>
+              <div>
+                <strong>Focus sprint</strong>
+                <small>Active now</small>
+              </div>
+              <span className="mono">{sprintText}</span>
+            </button>
+          )}
+
+          <div className="sidebar-footer">
+            <button type="button" className="user-chip" onClick={() => selectTab("profile")}>
+              <div className="avatar">{initials(data.profile.name)}</div>
+              <div className="meta">
+                <strong>{data.profile.name || "Set up profile"}</strong>
+                <small>
+                  {fmtHour(data.profile.wake)} – {fmtHour(data.profile.sleep)} IST
+                </small>
+              </div>
+            </button>
+          </div>
+        </aside>
+
+        <div className="workspace">
+          <div className="mobile-bar">
+            <button type="button" className="btn ghost sm" onClick={() => setNavOpen(true)} aria-label="Open menu">
+              <Menu size={17} /> Menu
+            </button>
+            <strong style={{ fontSize: "0.94rem" }}>{meta.title}</strong>
+            <div className="avatar" style={{ width: "2rem", height: "2rem", fontSize: "0.78rem" }} onClick={() => selectTab("profile")}>
+              {initials(data.profile.name)}
+            </div>
+          </div>
+
+          <main className="page">
+            <header className="page-header">
+              <div>
+                <h1>{meta.title}</h1>
+                <p>{meta.sub}</p>
+              </div>
+              <div className="header-actions">
+                <button
+                  type="button"
+                  className="btn ghost sm"
+                  onClick={async () => {
+                    try {
+                      await api("/api/sprint/start", "POST");
+                      showToast("10-minute focus sprint started!", "ok");
+                      await refresh();
+                      setTab("today");
+                    } catch (e) {
+                      showToast(e.message, "err");
+                    }
+                  }}
+                >
+                  <Timer size={15} /> {sprintSec > 0 ? sprintText : "Start sprint"}
+                </button>
+                <button type="button" className="btn sm" onClick={() => selectTab("tasks")}>
+                  <Plus size={15} /> New task
+                </button>
+              </div>
+            </header>
+
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={tab}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={VIEW_T}
+              >
+                {tab === "today" && (
+                  <TodayView
+                    data={data}
+                    first={sortedTasks[0]}
+                    nextTasks={sortedTasks.slice(1, 5)}
+                    weekDone={weekDone}
+                    sprintSec={sprintSec}
+                    sprintText={sprintText}
+                    refresh={refresh}
+                    showToast={showToast}
+                    goTab={selectTab}
+                  />
+                )}
+                {tab === "tasks" && (
+                  <TasksView
+                    tasks={sortedTasks}
+                    refresh={refresh}
+                    showToast={showToast}
+                    onBreakDown={(title) => {
+                      setQueuedPrompt(`Break this into 3 small steps and add it as a task: ${title}`);
+                      setTab("chat");
+                    }}
+                  />
+                )}
+                {tab === "chat" && (
+                  <ChatView
+                    draft={data.draft}
+                    refresh={refresh}
+                    showToast={showToast}
+                    queuedPrompt={queuedPrompt}
+                    clearQueuedPrompt={() => setQueuedPrompt("")}
+                  />
+                )}
+                {tab === "notes" && <NotesView showToast={showToast} />}
+                {tab === "profile" && <ProfileView data={data} refresh={refresh} showToast={showToast} />}
+              </motion.div>
+            </AnimatePresence>
+          </main>
+        </div>
+
+        <AnimatePresence>
+          {toast && (
+            <motion.div
+              className={`toast${toast.kind ? " " + toast.kind : ""}`}
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 10 }}
+              transition={{ type: "spring", stiffness: 420, damping: 32 }}
+              role="status"
+            >
+              {toast.text}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </MotionConfig>
+  );
+}
+
+function TodayView({ data, first, nextTasks, weekDone, sprintSec, sprintText, refresh, showToast, goTab }) {
+  const maxWeek = Math.max(1, ...data.week);
+  const now = new Date();
+
+  return (
+    <>
+      <div className="kpi-grid">
+        <div className="kpi">
+          <div className="kpi-top">
+            <span>Open tasks</span>
+            <ListTodo size={15} />
+          </div>
+          <div className="kpi-val">{data.tasks.length}</div>
+          <div className="kpi-sub">{first ? "1 next step ready" : "All clear"}</div>
+        </div>
+        <div className="kpi">
+          <div className="kpi-top">
+            <span>Done (7 days)</span>
+            <CheckCircle2 size={15} />
+          </div>
+          <div className="kpi-val">{weekDone}</div>
+          <div className="kpi-sub">Completed tasks</div>
+        </div>
+        <div className="kpi">
+          <div className="kpi-top">
+            <span>Current streak</span>
+            <Flame size={15} />
+          </div>
+          <div className="kpi-val">{data.streak}d</div>
+          <div className="kpi-sub">Keep it alive today</div>
+        </div>
+        <div className="kpi">
+          <div className="kpi-top">
+            <span>Active hours</span>
+            <Clock size={15} />
+          </div>
+          <div className="kpi-val" style={{ fontSize: "1.15rem", marginTop: "0.55rem" }}>
+            {fmtHour(data.profile.wake)}
+          </div>
+          <div className="kpi-sub">until {fmtHour(data.profile.sleep)} IST</div>
+        </div>
+      </div>
+
+      <div className="grid-main">
+        <div className="stack">
+          <section className="hero">
+            <div className="hero-eyebrow">
+              <Zap size={13} />
+              <span>{data.profile.name ? `${data.profile.name}, do only this now` : "Do only this now"}</span>
+            </div>
+            <h2>{first ? first.steps?.[0] || first.title : "You're caught up. Add a task or chat with the assistant."}</h2>
+            {first && (
+              <div className="hero-badges">
+                <span className="hero-badge">{first.title}</span>
+                {first.due && <span className="hero-badge">Due {fmtDue(first.due)}</span>}
+              </div>
+            )}
+            <div className="actions" style={{ marginTop: 0 }}>
+              {first && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={async () => {
+                    try {
+                      await api(`/api/tasks/${first.id}/done`, "POST");
+                      showToast("Done! Nice momentum.", "ok");
+                      await refresh();
+                    } catch (e) {
+                      showToast(e.message, "err");
+                    }
+                  }}
+                >
+                  <Check size={15} /> Mark done
+                </button>
+              )}
+              {first && (
+                <button
+                  type="button"
+                  className="btn ghost"
+                  onClick={async () => {
+                    try {
+                      await api(`/api/tasks/${first.id}/reschedule`, "POST", { due: plusMinutesIST(30) });
+                      showToast("Snoozed 30 minutes", "ok");
+                      await refresh();
+                    } catch (e) {
+                      showToast(e.message, "err");
+                    }
+                  }}
+                >
+                  <Clock size={15} /> Snooze +30m
+                </button>
+              )}
+              <button type="button" className="btn ghost" onClick={() => goTab("chat")}>
+                <MessageSquare size={15} /> Open assistant
+              </button>
+            </div>
+          </section>
+
+          <AnimatePresence>
+            {sprintSec > 0 && (
+              <motion.section
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                className="card sprint-card"
+              >
+                <div className="sprint-head">
+                  <div>
+                    <strong>Focus sprint in progress</strong>
+                    <small style={{ display: "block" }}>Phone down. Finish just the first tiny step.</small>
+                  </div>
+                  <div className="timer">{sprintText}</div>
+                  <button
+                    type="button"
+                    className="btn ghost sm"
+                    onClick={async () => {
+                      await api("/api/sprint/stop", "POST");
+                      showToast("Sprint stopped");
+                      await refresh();
+                    }}
+                  >
+                    Stop
+                  </button>
+                </div>
+                <div className="bar-track">
+                  <div className="bar-fill" style={{ width: `${Math.min(100, (sprintSec / 600) * 100)}%` }} />
+                </div>
+              </motion.section>
+            )}
+          </AnimatePresence>
+
+          {data.draft && (
+            <section className="card draft-card">
+              <h3>Pending draft awaiting approval</h3>
+              <small>To: {data.draft.recipient || "your contact"}</small>
+              <div className="draft-body">{data.draft.body}</div>
+              <div className="actions">
+                <button
+                  type="button"
+                  className="btn sun sm"
+                  onClick={async () => {
+                    try {
+                      await api("/api/draft/decision", "POST", { message: "yes" });
+                      showToast("Draft approved!", "ok");
+                      await refresh();
+                      goTab("chat");
+                    } catch (e) {
+                      showToast(e.message, "err");
+                    }
+                  }}
+                >
+                  Approve &amp; get link
+                </button>
+                <button
+                  type="button"
+                  className="btn ghost sm"
+                  onClick={async () => {
+                    try {
+                      await api("/api/draft/decision", "POST", { message: "no" });
+                      showToast("Draft discarded", "ok");
+                      await refresh();
+                    } catch (e) {
+                      showToast(e.message, "err");
+                    }
+                  }}
+                >
+                  Discard
+                </button>
+              </div>
+            </section>
+          )}
+
+          <section className="card">
+            <div className="card-head">
+              <h3 className="card-title">Up next</h3>
+              <button type="button" className="btn ghost sm" onClick={() => goTab("tasks")}>
+                View all <ArrowRight size={13} />
+              </button>
+            </div>
+            {!nextTasks.length ? (
+              <p className="empty-state" style={{ padding: "0.75rem 0" }}>
+                {first ? "No other tasks queued right now." : "Add a task to build your queue."}
+              </p>
+            ) : (
+              nextTasks.map((t) => (
+                <div key={t.id} className="mini-task">
+                  <div style={{ minWidth: 0 }}>
+                    <strong style={{ fontSize: "0.9rem" }}>{t.title}</strong>
+                    {t.due && <small style={{ display: "block" }}>Due {fmtDue(t.due)}</small>}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn soft sm"
+                    onClick={async () => {
+                      try {
+                        await api(`/api/tasks/${t.id}/done`, "POST");
+                        showToast("Task completed!", "ok");
+                        await refresh();
+                      } catch (e) {
+                        showToast(e.message, "err");
+                      }
+                    }}
+                  >
+                    <Check size={13} /> Done
+                  </button>
+                </div>
+              ))
+            )}
+          </section>
+        </div>
+
+        <div className="stack">
+          <section className="card">
+            <div className="card-head" style={{ marginBottom: "0.35rem" }}>
+              <h3 className="card-title">Weekly momentum</h3>
+              <small>{data.streak}-day streak</small>
+            </div>
+            <small>{data.recap}</small>
+            <div className="week" role="img" aria-label={`Finished per day: ${data.week.join(", ")}`}>
+              {data.week.map((n, i) => {
+                const d = new Date(now);
+                d.setDate(now.getDate() - (6 - i));
+                const h = n === 0 ? 5 : Math.max(14, (n / maxWeek) * 100);
+                return (
+                  <div key={i} className="day-col" title={`${n} task${n === 1 ? "" : "s"}`}>
+                    <motion.div
+                      className={`day-bar${n === 0 ? " empty" : ""}`}
+                      initial={{ height: 4 }}
+                      animate={{ height: n === 0 ? "5px" : `${h}%` }}
+                      transition={{ duration: 0.48, delay: i * 0.04, ease: [0.22, 1, 0.36, 1] }}
+                    />
+                    <span className="day-lbl">{DAYS[d.getDay()]}</span>
+                  </div>
+                );
+              })}
+            </div>
+            {data.skip_hour !== null && data.skip_hour !== undefined && (
+              <div className="tip-box">
+                You often postpone around <strong>{fmtHour(data.skip_hour)}</strong>. Try scheduling high-effort work earlier.
+              </div>
+            )}
+          </section>
+
+          <section className="card">
+            <h3 className="card-title" style={{ marginBottom: "0.35rem" }}>Quick shortcuts</h3>
+            <small>Jump straight into any workflow without WhatsApp.</small>
+            <div className="actions">
+              <button type="button" className="btn soft sm" onClick={() => goTab("chat")}>
+                <Paperclip size={13} /> Upload bill / PDF
+              </button>
+              <button type="button" className="btn soft sm" onClick={() => goTab("notes")}>
+                <Search size={13} /> Search memory
+              </button>
+              <button type="button" className="btn soft sm" onClick={() => goTab("profile")}>
+                <Users size={13} /> Buddy &amp; calls
+              </button>
+            </div>
+          </section>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function TasksView({ tasks, refresh, showToast, onBreakDown }) {
+  const [title, setTitle] = useState("");
+  const [due, setDue] = useState("");
+  const [steps, setSteps] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [saving, setSaving] = useState(false);
+  const [openId, setOpenId] = useState(null);
+  const [panel, setPanel] = useState(null);
+  const [panelVal, setPanelVal] = useState("");
+
+  const visible = useMemo(() => {
+    if (filter === "due") return tasks.filter((t) => Boolean(t.due));
+    if (filter === "nodue") return tasks.filter((t) => !t.due);
+    return tasks;
+  }, [tasks, filter]);
+
+  async function addTask(e) {
+    e.preventDefault();
+    if (!title.trim()) return;
+    setSaving(true);
+    try {
+      await api("/api/tasks", "POST", {
+        title: title.trim(),
+        due: toISTIso(due),
+        steps: steps
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean),
+      });
+      setTitle("");
+      setDue("");
+      setSteps("");
+      showToast("Task added!", "ok");
+      await refresh();
+    } catch (err) {
+      showToast(err.message, "err");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="stack">
+      <form className="card" onSubmit={addTask}>
+        <h3>Add a task</h3>
+        <div className="row" style={{ marginTop: "0.5rem" }}>
+          <input
+            type="text"
+            maxLength={200}
+            placeholder="e.g., Pay electricity bill"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            required
+          />
+          <input type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} aria-label="Due date and time" />
+        </div>
+        <input
+          type="text"
+          maxLength={400}
+          placeholder="Optional steps separated by commas"
+          value={steps}
+          onChange={(e) => setSteps(e.target.value)}
+          style={{ marginTop: "0.55rem" }}
+        />
+        <div className="actions">
+          <button type="submit" className="btn" disabled={saving}>
+            <Plus size={15} /> {saving ? "Adding…" : "Add task"}
+          </button>
+          <button
+            type="button"
+            className="btn soft"
+            onClick={() => {
+              if (!title.trim()) return;
+              onBreakDown(title.trim());
+              setTitle("");
+            }}
+          >
+            <Sparkles size={15} /> Break it down with AI
+          </button>
+        </div>
+      </form>
+
+      <div>
+        <div className="filters">
+          {[
+            ["all", `All (${tasks.length})`],
+            ["due", "Scheduled"],
+            ["nodue", "Unscheduled"],
+          ].map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className={`filter-pill${filter === id ? " active" : ""}`}
+              onClick={() => setFilter(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="stack" style={{ gap: "0.65rem" }}>
+          {!visible.length ? (
+            <div className="card empty-state">No tasks match this filter.</div>
+          ) : (
+            <AnimatePresence initial={false}>
+              {visible.map((t) => {
+                const expanded = openId === t.id;
+                return (
+                  <motion.div
+                    key={t.id}
+                    layout
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.97 }}
+                    className="card task-card"
+                  >
+                    <div className="task-top">
+                      <button
+                        type="button"
+                        className="task-title"
+                        onClick={() => {
+                          setOpenId(expanded ? null : t.id);
+                          setPanel(null);
+                        }}
+                      >
+                        <strong>{t.title}</strong>
+                        <small>{t.due ? `Due ${fmtDue(t.due)}` : "Click to view steps"}</small>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn sm"
+                        onClick={async () => {
+                          try {
+                            await api(`/api/tasks/${t.id}/done`, "POST");
+                            showToast("Task completed!", "ok");
+                            await refresh();
+                          } catch (e) {
+                            showToast(e.message, "err");
+                          }
+                        }}
+                      >
+                        <Check size={14} /> Done
+                      </button>
+                    </div>
+
+                    <AnimatePresence initial={false}>
+                      {expanded && (
+                        <motion.div
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: "auto" }}
+                          exit={{ opacity: 0, height: 0 }}
+                          style={{ overflow: "hidden" }}
+                        >
+                          <ol className="steps">
+                            {(t.steps || []).map((s, idx) => (
+                              <li key={idx}>{s}</li>
+                            ))}
+                          </ol>
+                          <div className="actions">
+                            <button
+                              type="button"
+                              className="btn soft sm"
+                              onClick={() => {
+                                setPanel({ id: t.id, mode: "shrink" });
+                                setPanelVal("");
+                              }}
+                            >
+                              Shrink (2m step)
+                            </button>
+                            <button
+                              type="button"
+                              className="btn soft sm"
+                              onClick={() => {
+                                setPanel({ id: t.id, mode: "reschedule" });
+                                setPanelVal("");
+                              }}
+                            >
+                              Reschedule
+                            </button>
+                            {t.due && (
+                              <button
+                                type="button"
+                                className="btn ghost sm"
+                                onClick={async () => {
+                                  try {
+                                    const out = await api(`/api/tasks/${t.id}/calendar`);
+                                    window.open(out.url, "_blank", "noopener,noreferrer");
+                                  } catch (e) {
+                                    showToast(e.message, "err");
+                                  }
+                                }}
+                              >
+                                <Calendar size={14} /> Calendar
+                              </button>
+                            )}
+                          </div>
+
+                          {panel?.id === t.id && (
+                            <form
+                              className="inline-panel"
+                              onSubmit={async (e) => {
+                                e.preventDefault();
+                                try {
+                                  if (panel.mode === "shrink") {
+                                    await api(`/api/tasks/${t.id}/shrink`, "POST", { first_step: panelVal });
+                                    showToast("Added 2-minute step", "ok");
+                                  } else {
+                                    await api(`/api/tasks/${t.id}/reschedule`, "POST", { due: toISTIso(panelVal) });
+                                    showToast("Task rescheduled", "ok");
+                                  }
+                                  setPanel(null);
+                                  await refresh();
+                                } catch (err) {
+                                  showToast(err.message, "err");
+                                }
+                              }}
+                            >
+                              <input
+                                type={panel.mode === "shrink" ? "text" : "datetime-local"}
+                                placeholder={panel.mode === "shrink" ? "Tiny 2-minute first step…" : ""}
+                                value={panelVal}
+                                onChange={(e) => setPanelVal(e.target.value)}
+                                required
+                              />
+                              <button type="submit" className="btn sun sm">
+                                Save
+                              </button>
+                            </form>
+                          )}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </motion.div>
+                );
+              })}
+            </AnimatePresence>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ChatView({ draft, refresh, showToast, queuedPrompt, clearQueuedPrompt }) {
+  const [messages, setMessages] = useState([]);
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const logRef = useRef(null);
+
+  useEffect(() => {
+    api("/api/history")
+      .then((d) => {
+        if (!d.messages?.length) {
+          setMessages([
+            {
+              role: "assistant",
+              content: "Hi! Tell me a task, make an excuse, ask for a draft, or attach a bill photo/PDF.",
+            },
+          ]);
+        } else {
+          setMessages(d.messages);
+        }
+      })
+      .catch((e) => showToast(e.message, "err"));
+  }, [showToast]);
+
+  useEffect(() => {
+    if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
+  }, [messages, busy]);
+
+  const sendMessage = useCallback(
+    async (text) => {
+      if (!text.trim() || busy) return;
+      setMessages((m) => [...m, { role: "user", content: text }]);
+      setBusy(true);
+      try {
+        const r = await api("/api/chat", "POST", { message: text });
+        setMessages((m) => [...m, { role: "assistant", content: r.reply }]);
+        await refresh();
+      } catch (e) {
+        showToast(e.message, "err");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy, refresh, showToast]
+  );
+
+  useEffect(() => {
+    if (queuedPrompt && !busy) {
+      const p = queuedPrompt;
+      clearQueuedPrompt();
+      sendMessage(p);
+    }
+  }, [queuedPrompt, busy, clearQueuedPrompt, sendMessage]);
+
+  async function onUpload(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = "";
+    setMessages((m) => [...m, { role: "user", content: `📎 Uploaded ${file.name}` }]);
+    setBusy(true);
+    const fd = new FormData();
+    fd.append("file", file);
+    try {
+      const r = await api("/api/upload", "POST", fd, true);
+      setMessages((m) => [...m, { role: "assistant", content: r.reply }]);
+      showToast("Document processed!", "ok");
+      await refresh();
+    } catch (err) {
+      showToast(err.message, "err");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="card chat-card">
+      <div ref={logRef} className="chat-log" role="log" aria-live="polite">
+        {messages.map((m, i) => (
+          <motion.div
+            key={i}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            className={`bubble ${m.role === "user" ? "user" : "assistant"}`}
+          >
+            {linkify(m.content)}
+          </motion.div>
+        ))}
+        {busy && (
+          <div className="bubble assistant typing" aria-label="Thinking">
+            <span />
+            <span />
+            <span />
+          </div>
+        )}
+      </div>
+
+      {draft && (
+        <div className="card draft-card" style={{ margin: "0 0 0.65rem", padding: "0.85rem" }}>
+          <small>Pending draft · To: {draft.recipient || "your contact"}</small>
+          <div className="draft-body">{draft.body}</div>
+          <div className="actions" style={{ marginTop: "0.45rem" }}>
+            <button
+              type="button"
+              className="btn sun sm"
+              onClick={async () => {
+                try {
+                  const r = await api("/api/draft/decision", "POST", { message: "yes" });
+                  setMessages((m) => [...m, { role: "assistant", content: r.reply }]);
+                  await refresh();
+                } catch (e) {
+                  showToast(e.message, "err");
+                }
+              }}
+            >
+              Approve
+            </button>
+            <button
+              type="button"
+              className="btn ghost sm"
+              onClick={async () => {
+                try {
+                  const r = await api("/api/draft/decision", "POST", { message: "no" });
+                  setMessages((m) => [...m, { role: "assistant", content: r.reply }]);
+                  await refresh();
+                } catch (e) {
+                  showToast(e.message, "err");
+                }
+              }}
+            >
+              Discard
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="prompts">
+        {[
+          "List my open tasks",
+          "I'm feeling stuck right now",
+          "कल बिजली का बिल भरना है",
+        ].map((q) => (
+          <button key={q} type="button" className="prompt-chip" onClick={() => sendMessage(q)}>
+            {q}
+          </button>
+        ))}
+      </div>
+
+      <form
+        className="composer"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const t = input.trim();
+          if (!t) return;
+          setInput("");
+          sendMessage(t);
+        }}
+      >
+        <label className="btn soft file-btn" title="Upload bill or notice (JPG, PNG, PDF)" style={{ margin: 0 }}>
+          <Paperclip size={16} />
+          <input type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" onChange={onUpload} />
+        </label>
+        <input
+          type="text"
+          maxLength={4000}
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder="Message the assistant in any language…"
+          required
+        />
+        <button type="submit" className="btn" disabled={busy}>
+          <Send size={15} /> Send
+        </button>
+      </form>
+    </div>
+  );
+}
+
+function NotesView({ showToast }) {
+  const [text, setText] = useState("");
+  const [savedMsg, setSavedMsg] = useState("");
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <div className="grid-2">
+      <form
+        className="card"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          try {
+            const r = await api("/api/notes", "POST", { text });
+            if (r.ok) {
+              setText("");
+              setSavedMsg("Saved to memory ✓");
+              showToast("Note saved!", "ok");
+              setTimeout(() => setSavedMsg(""), 3500);
+            } else {
+              showToast("Couldn't save embedding right now", "err");
+            }
+          } catch (err) {
+            showToast(err.message, "err");
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <h3>Save to memory</h3>
+        <small>Notes &amp; preferences stored with Supabase pgvector embeddings.</small>
+        <textarea
+          rows={5}
+          maxLength={4000}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="e.g., I focus best from 9–11 AM; WiFi router password is under the desk"
+          required
+          style={{ marginTop: "0.7rem" }}
+        />
+        <div className="actions">
+          <button type="submit" className="btn" disabled={busy}>
+            Save note
+          </button>
+          {savedMsg && <span className="status-ok">{savedMsg}</span>}
+        </div>
+      </form>
+
+      <form
+        className="card"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          try {
+            const r = await api("/api/notes/search", "POST", { question: query });
+            setResults(r.notes || []);
+          } catch (err) {
+            showToast(err.message, "err");
+          }
+        }}
+      >
+        <h3>Search memory</h3>
+        <small>Ask in natural language across saved notes, bills, and task history.</small>
+        <div className="row" style={{ marginTop: "0.7rem" }}>
+          <input
+            type="text"
+            maxLength={500}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="When is my electricity bill due?"
+            required
+          />
+          <button type="submit" className="btn" style={{ flex: "0 0 auto" }}>
+            <Search size={15} /> Search
+          </button>
+        </div>
+        {results !== null && (
+          <div style={{ marginTop: "0.75rem" }}>
+            {!results.length ? (
+              <p className="empty-state" style={{ padding: "1rem 0" }}>
+                No matching notes found.
+              </p>
+            ) : (
+              results.map((n, i) => (
+                <motion.div
+                  key={i}
+                  initial={{ opacity: 0, y: 5 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: i * 0.04 }}
+                  className="note-result"
+                >
+                  {n}
+                </motion.div>
+              ))
+            )}
+          </div>
+        )}
+      </form>
+    </div>
+  );
+}
+
+function ProfileView({ data, refresh, showToast }) {
+  const [editing, setEditing] = useState(!data.profile.name);
+  const [form, setForm] = useState(data.profile);
+  const [saving, setSaving] = useState(false);
+  const [savedOk, setSavedOk] = useState(false);
+  const [formErr, setFormErr] = useState("");
+  const [buddyCode, setBuddyCode] = useState("");
+  const [confirmWipe, setConfirmWipe] = useState(false);
+
+  useEffect(() => {
+    setForm(data.profile);
+  }, [data.profile]);
+
+  return (
+    <div className="grid-2">
+      <div className="stack">
+        <AnimatePresence mode="wait">
+          {!editing ? (
+            <motion.section
+              key="card"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              className="card"
+            >
+              <div className="profile-head">
+                <div className="avatar lg">{initials(data.profile.name)}</div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <strong style={{ fontSize: "1.12rem", display: "block" }}>
+                    {data.profile.name || "Your profile"}
+                  </strong>
+                  <small>
+                    Active {fmtHour(data.profile.wake)} – {fmtHour(data.profile.sleep)} IST · morning plan at{" "}
+                    {fmtHour(data.profile.wake)}
+                  </small>
+                </div>
+                <button
+                  type="button"
+                  className="btn ghost sm"
+                  onClick={() => {
+                    setSavedOk(false);
+                    setEditing(true);
+                  }}
+                >
+                  Edit
+                </button>
+              </div>
+              <p className="about">{data.profile.about || "Add a short note about what you're working on."}</p>
+              {savedOk && (
+                <p className="status-ok" style={{ marginTop: "0.75rem", display: "flex", alignItems: "center", gap: "0.3rem" }}>
+                  <CheckCircle2 size={15} /> Profile saved
+                </p>
+              )}
+            </motion.section>
+          ) : (
+            <motion.form
+              key="form"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              className="card"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setSaving(true);
+                setFormErr("");
+                try {
+                  await api("/api/profile", "PUT", {
+                    name: form.name,
+                    about: form.about,
+                    wake: Number(form.wake),
+                    sleep: Number(form.sleep),
+                  });
+                  await refresh();
+                  setEditing(false);
+                  setSavedOk(true);
+                  showToast("Profile saved ✓", "ok");
+                  setTimeout(() => setSavedOk(false), 4000);
+                } catch (err) {
+                  setFormErr(err.message);
+                } finally {
+                  setSaving(false);
+                }
+              }}
+            >
+              <h3>Edit profile</h3>
+              <label>
+                Name
+                <input maxLength={60} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+              </label>
+              <label>
+                About you
+                <textarea
+                  maxLength={500}
+                  rows={3}
+                  value={form.about}
+                  onChange={(e) => setForm({ ...form, about: e.target.value })}
+                  placeholder="Final exams in May, I focus best in the morning"
+                />
+              </label>
+              <div className="row">
+                <label>
+                  Morning plan hour (0–23)
+                  <input
+                    type="number"
+                    min={0}
+                    max={23}
+                    required
+                    value={form.wake}
+                    onChange={(e) => setForm({ ...form, wake: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Quiet after hour (1–24)
+                  <input
+                    type="number"
+                    min={1}
+                    max={24}
+                    required
+                    value={form.sleep}
+                    onChange={(e) => setForm({ ...form, sleep: e.target.value })}
+                  />
+                </label>
+              </div>
+              <div className="actions">
+                <button type="submit" className="btn" disabled={saving}>
+                  {saving ? "Saving…" : "Save profile"}
+                </button>
+                <button type="button" className="btn ghost" onClick={() => setEditing(false)}>
+                  <X size={14} /> Cancel
+                </button>
+                {formErr && <span className="status-err">{formErr}</span>}
+              </div>
+            </motion.form>
+          )}
+        </AnimatePresence>
+
+        <section className="card">
+          <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", marginBottom: "0.25rem" }}>
+            <Trash2 size={15} />
+            <h3 style={{ margin: 0 }}>Danger zone</h3>
+          </div>
+          <small>Deletes all your tasks, history, notes, drafts, profile, buddy links, and call settings.</small>
+          <div className="actions">
+            {!confirmWipe ? (
+              <button type="button" className="btn danger sm" onClick={() => setConfirmWipe(true)}>
+                Delete my data
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="btn danger sm"
+                  onClick={async () => {
+                    try {
+                      await api("/api/me", "DELETE");
+                      setConfirmWipe(false);
+                      showToast("All your data was deleted.", "ok");
+                      await refresh();
+                    } catch (e) {
+                      showToast(e.message, "err");
+                    }
+                  }}
+                >
+                  Yes, delete everything
+                </button>
+                <button type="button" className="btn ghost sm" onClick={() => setConfirmWipe(false)}>
+                  Cancel
+                </button>
+              </>
+            )}
+          </div>
+        </section>
+      </div>
+
+      <div className="stack">
+        <section className="card">
+          <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", marginBottom: "0.25rem" }}>
+            <Users size={16} />
+            <h3 style={{ margin: 0 }}>Accountability buddy</h3>
+          </div>
+          <small>Opt-in only. Your buddy sees tasks you're 2+ hours late on.</small>
+          <div style={{ marginTop: "0.6rem" }}>
+            {data.buddy.has_buddy ? (
+              <span className="status-ok">Linked with an accountability buddy.</span>
+            ) : data.buddy.code ? (
+              <>
+                <small style={{ display: "block" }}>Share this command: accept {data.buddy.code}</small>
+                <div className="code-box">
+                  <span>{data.buddy.code}</span>
+                  <button
+                    type="button"
+                    className="btn soft sm"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(`accept ${data.buddy.code}`);
+                      showToast("Copied buddy command", "ok");
+                    }}
+                  >
+                    <Copy size={13} /> Copy
+                  </button>
+                </div>
+              </>
+            ) : (
+              <small>No buddy linked yet.</small>
+            )}
+          </div>
+          <div className="actions">
+            <button
+              type="button"
+              className="btn soft sm"
+              onClick={async () => {
+                try {
+                  await api("/api/buddy/create", "POST");
+                  showToast("Buddy code generated!", "ok");
+                  await refresh();
+                } catch (e) {
+                  showToast(e.message, "err");
+                }
+              }}
+            >
+              Generate code
+            </button>
+            {(data.buddy.has_buddy || data.buddy.code || data.buddy.helping > 0) && (
+              <button
+                type="button"
+                className="btn danger sm"
+                onClick={async () => {
+                  try {
+                    await api("/api/buddy/stop", "POST");
+                    showToast("Buddy link removed", "ok");
+                    await refresh();
+                  } catch (e) {
+                    showToast(e.message, "err");
+                  }
+                }}
+              >
+                Stop buddy
+              </button>
+            )}
+          </div>
+          <form
+            className="inline-panel"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                const r = await api("/api/buddy/accept", "POST", { code: buddyCode });
+                setBuddyCode("");
+                showToast(r.reply, r.reply.includes("now") ? "ok" : "err");
+                await refresh();
+              } catch (err) {
+                showToast(err.message, "err");
+              }
+            }}
+          >
+            <input
+              type="text"
+              maxLength={16}
+              value={buddyCode}
+              onChange={(e) => setBuddyCode(e.target.value)}
+              placeholder="Friend's buddy code"
+              required
+            />
+            <button type="submit" className="btn sm">
+              Accept
+            </button>
+          </form>
+        </section>
+
+        <section className="card">
+          <div className="switch-row">
+            <div>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+                <Phone size={15} />
+                <h3 style={{ margin: 0 }}>Nudge calls (Twilio)</h3>
+              </div>
+              <small>
+                {data.calls.configured
+                  ? data.calls.enabled
+                    ? "Calls ON · max 1/day during your active hours."
+                    : "Calls OFF · turn on for overdue call nudges."
+                  : "TWILIO_FROM isn't configured on the server yet."}
+              </small>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={data.calls.enabled}
+              aria-label="Toggle nudge calls"
+              className={`switch${data.calls.enabled ? " on" : ""}`}
+              onClick={async () => {
+                try {
+                  const r = await api("/api/calls", "POST", { enabled: !data.calls.enabled });
+                  showToast(r.reply, "ok");
+                  await refresh();
+                } catch (e) {
+                  showToast(e.message, "err");
+                }
+              }}
+            >
+              <motion.span
+                className="knob"
+                layout
+                transition={{ type: "spring", stiffness: 520, damping: 32 }}
+                style={{ marginLeft: data.calls.enabled ? "auto" : 0 }}
+              />
+            </button>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

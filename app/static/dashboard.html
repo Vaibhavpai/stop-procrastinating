@@ -4,146 +4,923 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>Your next step</title>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&display=swap" rel="stylesheet">
+<title>Stop Procrastinating</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#eef1f8;--ink:#1d1b4b;--soft:#5b5a82;--sun:#ffb000;--card:#fff;color-scheme:light}
-@media(prefers-color-scheme:dark){:root{--bg:#14132e;--ink:#eef0ff;--soft:#a9a8cc;--card:#201f44;color-scheme:dark}}
+:root{
+  --bg:#eef1f8;
+  --ink:#1d1b4b;
+  --soft:#5b5a82;
+  --sun:#ffb000;
+  --sun-deep:#e59d00;
+  --card:#ffffff;
+  --line:rgba(29,27,75,.12);
+  --chip:rgba(29,27,75,.07);
+  --ok:#1b7a3d;
+  --ok-bg:rgba(27,122,61,.12);
+  --err:#c62828;
+  --err-bg:rgba(198,40,40,.12);
+  --shadow:0 8px 30px rgba(29,27,75,.08);
+  color-scheme:light;
+}
+@media(prefers-color-scheme:dark){
+  :root{
+    --bg:#111026;
+    --ink:#eef0ff;
+    --soft:#a9a8cc;
+    --card:#1d1c3d;
+    --line:rgba(238,240,255,.12);
+    --chip:rgba(238,240,255,.09);
+    --ok:#6ee79c;
+    --ok-bg:rgba(110,231,156,.14);
+    --err:#ff8a8a;
+    --err-bg:rgba(255,138,138,.14);
+    --shadow:0 10px 34px rgba(0,0,0,.35);
+    color-scheme:dark;
+  }
+}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Bricolage Grotesque",system-ui,sans-serif}
-main{max-width:40rem;margin:auto;padding:1.5rem 1rem}
-#next{background:var(--sun);color:#1d1b4b;padding:1.5rem;border-radius:1.5rem 1.5rem 1.5rem 0}
-#next h1{font-size:clamp(1.8rem,7vw,2.8rem);line-height:1.1;margin:.3rem 0 1rem}
-h2{font-size:1.25rem;margin:2rem 0 .5rem}
+html{scroll-behavior:smooth}
+body{
+  margin:0;
+  background:radial-gradient(circle at top right,rgba(255,176,0,.12),transparent 42%),var(--bg);
+  color:var(--ink);
+  font:15.5px/1.5 "Bricolage Grotesque",system-ui,-apple-system,sans-serif;
+  min-height:100vh;
+}
+main{max-width:44rem;margin:0 auto;padding:1rem 1rem 5rem}
+
+/* Header & Tabs */
+.topbar{
+  display:flex;align-items:center;justify-content:space-between;gap:.75rem;
+  padding:.5rem 0 1rem;
+}
+.brand{display:flex;align-items:center;gap:.55rem;font-weight:700;font-size:1.05rem;letter-spacing:-.01em}
+.dot{width:.75rem;height:.75rem;border-radius:99px;background:var(--sun);box-shadow:0 0 0 4px rgba(255,176,0,.22)}
+.streak-pill{
+  font-size:.82rem;font-weight:600;padding:.28rem .75rem;border-radius:99px;
+  background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);
+  transition:transform .2s ease;
+}
+.streak-pill:hover{transform:translateY(-1px)}
+
+.tabs{
+  position:sticky;top:.6rem;z-index:20;
+  display:grid;grid-template-columns:repeat(5,1fr);
+  background:color-mix(in srgb,var(--card) 86%,transparent);
+  backdrop-filter:blur(12px);
+  border:1px solid var(--line);
+  border-radius:99px;padding:.3rem;
+  box-shadow:var(--shadow);
+  margin-bottom:1.25rem;
+}
+.tab-ind{
+  position:absolute;top:.3rem;bottom:.3rem;left:.3rem;
+  width:calc((100% - .6rem)/5);
+  background:var(--ink);border-radius:99px;
+  transition:transform .32s cubic-bezier(.22,1,.36,1);
+  pointer-events:none;
+}
+.tab{
+  position:relative;z-index:1;
+  background:transparent;color:var(--soft);
+  border:0;border-radius:99px;
+  padding:.5rem .3rem;font:inherit;font-size:.86rem;font-weight:600;
+  cursor:pointer;transition:color .22s ease;
+  white-space:nowrap;
+}
+.tab[aria-selected="true"]{color:var(--card)}
+@media(prefers-color-scheme:dark){
+  .tab-ind{background:var(--sun)}
+  .tab[aria-selected="true"]{color:#1d1b4b}
+}
+
+/* View transitions */
+.view{animation:viewIn .32s cubic-bezier(.22,1,.36,1)}
+@keyframes viewIn{
+  from{opacity:0;transform:translateY(10px) scale(.99)}
+  to{opacity:1;transform:translateY(0) scale(1)}
+}
+@media(prefers-reduced-motion:reduce){
+  *{animation-duration:.01ms!important;transition-duration:.01ms!important}
+}
+
+/* Cards & Typography */
+h2{font-size:1.1rem;margin:1.5rem 0 .6rem;letter-spacing:-.01em}
+h3{font-size:1rem;margin:0 0 .35rem}
 p{margin:0}
-button{font:inherit;font-weight:700;border:0;border-radius:99px;padding:.5rem 1.2rem;background:#1d1b4b;color:#fff;cursor:pointer}
-li{display:flex;justify-content:space-between;gap:1rem;align-items:center;padding:.7rem 0;border-bottom:1px solid #8884}
-ul{list-style:none;padding:0;margin:0}
-small{display:block;color:var(--soft)}
-#week{display:flex;gap:.4rem;align-items:flex-end;height:5rem}
-#week div{flex:1;min-height:4px;background:var(--sun);border-radius:4px 4px 0 0}
-label{display:block;margin:.7rem 0}
-input,textarea{display:block;width:100%;font:inherit;padding:.6rem;border-radius:.5rem;border:1px solid #8886;background:var(--card);color:var(--ink)}
-.hours{display:flex;gap:1rem}.hours label{flex:1}
-.card{background:var(--card);border:1px solid #8884;border-radius:1rem;padding:1.1rem 1.2rem;margin-top:.5rem}
-.profile-head{display:flex;align-items:center;gap:.9rem}
-.avatar{width:2.8rem;height:2.8rem;border-radius:99px;background:var(--sun);color:#1d1b4b;font-weight:700;display:grid;place-items:center;flex-shrink:0}
-.profile-meta{flex:1;min-width:0}
-.profile-meta strong{display:block;font-size:1.1rem}
-.pill{display:inline-block;margin-top:.6rem;font-size:.85rem;padding:.2rem .7rem;border-radius:99px;background:#8882;color:var(--ink)}
-.about{margin-top:.65rem;color:var(--soft);white-space:pre-wrap}
-.actions{display:flex;align-items:center;gap:.8rem;margin-top:.9rem;flex-wrap:wrap}
-.ghost{background:transparent;color:var(--ink);border:1px solid #8886}
-.status{font-size:.9rem;font-weight:700;color:#1b7a3d}
-.status.err{color:#c62828}
-@media(prefers-color-scheme:dark){.status{color:#6ee79c}.status.err{color:#ff8a8a}}
+small{color:var(--soft);font-size:.86rem}
+.card{
+  background:var(--card);border:1px solid var(--line);
+  border-radius:1.15rem;padding:1.15rem 1.25rem;
+  box-shadow:var(--shadow);
+  transition:transform .2s ease,border-color .2s ease;
+}
+.card + .card{margin-top:.8rem}
+.hero{
+  background:linear-gradient(135deg,#ffc12e,var(--sun));
+  color:#1d1b4b;border-radius:1.6rem 1.6rem 1.6rem .35rem;
+  padding:1.6rem 1.45rem;
+  box-shadow:0 14px 36px rgba(255,176,0,.28);
+}
+.hero small{color:rgba(29,27,75,.72);font-weight:600}
+.hero h1{
+  font-size:clamp(1.6rem,6vw,2.4rem);line-height:1.12;
+  margin:.45rem 0 .6rem;letter-spacing:-.02em;
+}
+.hero-meta{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1.05rem}
+.hero-badge{
+  background:rgba(29,27,75,.12);color:#1d1b4b;
+  font-size:.82rem;font-weight:600;padding:.22rem .65rem;border-radius:99px;
+}
+
+/* Buttons */
+button,.btn-link{
+  font:inherit;font-size:.9rem;font-weight:700;
+  border:0;border-radius:99px;padding:.55rem 1.05rem;
+  background:var(--ink);color:var(--card);
+  cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.4rem;
+  text-decoration:none;
+  transition:transform .15s ease,opacity .15s ease,background-color .2s ease;
+}
+button:hover:not(:disabled),.btn-link:hover{transform:translateY(-1px)}
+button:active:not(:disabled),.btn-link:active{transform:scale(.97)}
+button:disabled{opacity:.55;cursor:not-allowed}
+.hero button{background:#1d1b4b;color:#fff}
+.hero button.ghost{background:rgba(29,27,75,.12);color:#1d1b4b;border:0}
+.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.soft{background:var(--chip);color:var(--ink)}
+.sun{background:var(--sun);color:#1d1b4b}
+.danger{background:var(--err-bg);color:var(--err)}
+.sm{padding:.38rem .8rem;font-size:.82rem}
+.actions{display:flex;gap:.55rem;flex-wrap:wrap;align-items:center;margin-top:.85rem}
+
+/* Forms */
+label{display:block;font-size:.88rem;font-weight:600;margin:.7rem 0}
+input,textarea{
+  display:block;width:100%;margin-top:.3rem;
+  font:inherit;font-weight:400;font-size:.95rem;
+  padding:.62rem .8rem;border-radius:.75rem;
+  border:1px solid var(--line);background:var(--bg);color:var(--ink);
+  transition:border-color .18s ease,box-shadow .18s ease;
+}
+input:focus,textarea:focus{outline:0;border-color:var(--sun);box-shadow:0 0 0 3px rgba(255,176,0,.22)}
+.row{display:flex;gap:.75rem;flex-wrap:wrap}.row > label,.row > input{flex:1;min-width:10rem}
 :focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+
+/* Sprint Banner */
+.sprint-card{
+  margin-top:.9rem;
+  background:var(--card);border:1px solid var(--sun);
+  border-radius:1.15rem;padding:1rem 1.2rem;
+  box-shadow:var(--shadow);
+}
+.sprint-head{display:flex;justify-content:space-between;align-items:center;gap:.8rem}
+.timer{font-size:1.55rem;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.bar-track{height:.5rem;border-radius:99px;background:var(--chip);overflow:hidden;margin-top:.7rem}
+.bar-fill{height:100%;background:var(--sun);border-radius:99px;transition:width .9s linear}
+
+/* Weekly Chart */
+#week{display:flex;gap:.45rem;align-items:flex-end;height:5.5rem;margin-top:.65rem}
+.day-col{flex:1;display:flex;flex-direction:column;align-items:center;gap:.25rem;height:100%;justify-content:flex-end}
+.day-bar{width:100%;min-height:5px;background:var(--sun);border-radius:.45rem .45rem .15rem .15rem;transition:height .55s cubic-bezier(.22,1,.36,1)}
+.day-bar.empty{background:var(--chip)}
+.day-lbl{font-size:.72rem;color:var(--soft)}
+
+/* Tasks Accordion */
+.task-item{padding:.9rem 1.05rem}
+.task-item + .task-item{margin-top:.65rem}
+.task-top{display:flex;align-items:center;gap:.75rem;justify-content:space-between}
+.task-title{flex:1;min-width:0;cursor:pointer;text-align:left;background:transparent;color:var(--ink);padding:0;justify-content:flex-start;border-radius:.4rem}
+.task-title:hover{transform:none}
+.task-title strong{display:block;font-size:.98rem}
+.task-expand{display:grid;grid-template-rows:0fr;transition:grid-template-rows .28s cubic-bezier(.22,1,.36,1)}
+.task-item.open .task-expand{grid-template-rows:1fr}
+.task-expand > div{overflow:hidden}
+.steps{margin:.7rem 0 .2rem;padding-left:1.2rem;color:var(--soft);font-size:.9rem}
+.steps li{margin:.2rem 0}
+.inline-panel{margin-top:.7rem;padding-top:.7rem;border-top:1px dashed var(--line);display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+.inline-panel input{margin:0;flex:1;min-width:11rem}
+
+/* Chat */
+.chat-wrap{display:flex;flex-direction:column;gap:.65rem;min-height:18rem;max-height:54vh;overflow-y:auto;padding:.2rem .1rem .5rem}
+.bubble{
+  max-width:85%;padding:.65rem .9rem;border-radius:1.05rem;
+  white-space:pre-wrap;word-break:break-word;
+  animation:viewIn .25s ease;
+}
+.bubble.user{align-self:flex-end;background:var(--ink);color:var(--card);border-bottom-right-radius:.25rem}
+.bubble.assistant{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:.25rem}
+@media(prefers-color-scheme:dark){.bubble.user{background:var(--sun);color:#1d1b4b}}
+.typing{display:inline-flex;gap:.28rem;padding:.75rem 1rem}
+.typing span{width:.42rem;height:.42rem;border-radius:99px;background:var(--soft);animation:bounce 1s infinite}
+.typing span:nth-child(2){animation-delay:.15s}.typing span:nth-child(3){animation-delay:.3s}
+@keyframes bounce{0%,80%,100%{transform:translateY(0);opacity:.45}40%{transform:translateY(-5px);opacity:1}}
+.composer{display:flex;gap:.5rem;align-items:center;margin-top:.6rem}
+.composer input[type=text]{margin:0;flex:1}
+.file-btn{position:relative;overflow:hidden;padding:.55rem .8rem}
+.file-btn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.draft-card{border-color:var(--sun);background:color-mix(in srgb,var(--sun) 10%,var(--card))}
+.draft-body{margin:.45rem 0;padding:.6rem .75rem;border-radius:.65rem;background:var(--card);border:1px solid var(--line);white-space:pre-wrap}
+
+/* Notes */
+.note-result{padding:.85rem 1rem;border-radius:.85rem;background:var(--bg);border:1px solid var(--line);margin-top:.55rem;white-space:pre-wrap;animation:viewIn .25s ease}
+
+/* Profile */
+.profile-head{display:flex;align-items:center;gap:.9rem}
+.avatar{width:3rem;height:3rem;border-radius:99px;background:var(--sun);color:#1d1b4b;font-weight:700;font-size:1.1rem;display:grid;place-items:center;flex-shrink:0}
+.profile-meta{flex:1;min-width:0}
+.profile-meta strong{display:block;font-size:1.12rem}
+.about{margin-top:.75rem;color:var(--soft);white-space:pre-wrap}
+.status{font-size:.88rem;font-weight:700;color:var(--ok)}
+.status.err{color:var(--err)}
+.code-box{display:inline-flex;align-items:center;gap:.5rem;background:var(--bg);border:1px dashed var(--sun);border-radius:.7rem;padding:.4rem .8rem;font-weight:700;letter-spacing:.08em;margin-top:.4rem}
+
+/* Toggle Switch */
+.switch-row{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.switch{
+  width:2.9rem;height:1.65rem;border-radius:99px;padding:.18rem;
+  background:var(--chip);border:1px solid var(--line);
+  display:flex;align-items:center;flex-shrink:0;
+  transition:background-color .22s ease;
+}
+.switch.on{background:var(--sun);border-color:var(--sun)}
+.knob{width:1.25rem;height:1.25rem;border-radius:99px;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.18);transition:transform .25s cubic-bezier(.22,1,.36,1)}
+.switch.on .knob{transform:translateX(1.22rem)}
+
+/* Toast */
+.toast{
+  position:fixed;bottom:1.2rem;left:50%;transform:translate(-50%,20px);
+  background:var(--ink);color:var(--card);
+  padding:.62rem 1.15rem;border-radius:99px;font-weight:600;font-size:.9rem;
+  box-shadow:0 10px 28px rgba(0,0,0,.22);
+  opacity:0;pointer-events:none;z-index:50;
+  transition:opacity .24s ease,transform .28s cubic-bezier(.22,1,.36,1);
+}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.toast.ok{background:var(--ok);color:#fff}
+.toast.err{background:var(--err);color:#fff}
+
+.empty{color:var(--soft);font-size:.93rem;padding:.6rem 0}
+#msg{text-align:center;padding:3rem 1rem;color:var(--soft)}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
 <main>
-<p id="msg" role="status">Loading…</p>
-<div id="app" hidden>
-  <section id="next"><p id="hello"></p><h1 id="step"></h1><button id="donebtn">Mark task done</button></section>
-  <h2>Open tasks</h2><ul id="tasks"></ul>
-  <h2 id="streak"></h2><div id="week" role="img"></div><small>Tasks finished, last 7 days</small>
-  <h2>Profile</h2>
-  <section id="profile-card" class="card">
-    <div class="profile-head">
-      <div id="avatar" class="avatar" aria-hidden="true">?</div>
-      <div class="profile-meta">
-        <strong id="p-name"></strong>
-        <small id="p-hours"></small>
+  <p id="msg" role="status">Loading…</p>
+  <div id="app" hidden>
+    <header class="topbar">
+      <div class="brand"><span class="dot" aria-hidden="true"></span><span>Stop Procrastinating</span></div>
+      <div id="top-streak" class="streak-pill">0-day streak</div>
+    </header>
+
+    <nav class="tabs" role="tablist" aria-label="Dashboard sections">
+      <div id="tab-ind" class="tab-ind" aria-hidden="true"></div>
+      <button class="tab" role="tab" data-tab="today" aria-selected="true">Today</button>
+      <button class="tab" role="tab" data-tab="tasks" aria-selected="false">Tasks</button>
+      <button class="tab" role="tab" data-tab="chat" aria-selected="false">Chat</button>
+      <button class="tab" role="tab" data-tab="notes" aria-selected="false">Notes</button>
+      <button class="tab" role="tab" data-tab="profile" aria-selected="false">Profile</button>
+    </nav>
+
+    <!-- TODAY -->
+    <section id="view-today" class="view" role="tabpanel">
+      <section class="hero">
+        <small id="hello">Do only this now</small>
+        <h1 id="step">Nothing waiting.</h1>
+        <div id="hero-meta" class="hero-meta"></div>
+        <div class="actions" style="margin-top:0">
+          <button id="hero-done" type="button">Mark done</button>
+          <button id="hero-sprint" type="button" class="ghost">10m focus sprint</button>
+          <button id="hero-snooze" type="button" class="ghost">Snooze +30m</button>
+          <button id="hero-add" type="button" class="ghost">Add task</button>
+        </div>
+      </section>
+
+      <section id="sprint-card" class="sprint-card" hidden>
+        <div class="sprint-head">
+          <div>
+            <strong>Focus sprint active</strong>
+            <small style="display:block">Phone down. Finish just the first tiny step.</small>
+          </div>
+          <div id="sprint-timer" class="timer">10:00</div>
+          <button id="sprint-stop" type="button" class="ghost sm">Stop</button>
+        </div>
+        <div class="bar-track"><div id="sprint-bar" class="bar-fill" style="width:100%"></div></div>
+      </section>
+
+      <section id="today-draft" class="card draft-card" hidden>
+        <h3>Pending draft awaiting approval</h3>
+        <small id="today-draft-to"></small>
+        <div id="today-draft-body" class="draft-body"></div>
+        <div class="actions">
+          <button id="today-draft-yes" type="button" class="sun sm">Approve &amp; get link</button>
+          <button id="today-draft-no" type="button" class="ghost sm">Discard</button>
+        </div>
+      </section>
+
+      <section class="card" style="margin-top:.9rem">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;flex-wrap:wrap">
+          <h3 id="streak-title" style="margin:0">0-day streak</h3>
+          <small id="recap-line"></small>
+        </div>
+        <div id="week" role="img" aria-label="Tasks finished in the last 7 days"></div>
+        <small id="skip-tip" style="display:block;margin-top:.6rem" hidden></small>
+      </section>
+    </section>
+
+    <!-- TASKS -->
+    <section id="view-tasks" class="view" role="tabpanel" hidden>
+      <form id="add-task-form" class="card">
+        <h3>Add a task</h3>
+        <div class="row">
+          <input id="new-title" type="text" maxlength="200" placeholder="e.g., Pay electricity bill" required>
+          <input id="new-due" type="datetime-local" aria-label="Due date and time">
+        </div>
+        <input id="new-steps" type="text" maxlength="400" placeholder="Optional steps separated by commas (e.g., Open app, Check amount, Pay)" style="margin-top:.55rem">
+        <div class="actions">
+          <button id="add-task-btn" type="submit">Add task</button>
+          <button id="ask-ai-break" type="button" class="soft">Break it down with AI</button>
+        </div>
+      </form>
+      <h2>Open tasks</h2>
+      <div id="task-list"></div>
+    </section>
+
+    <!-- CHAT -->
+    <section id="view-chat" class="view" role="tabpanel" hidden>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.6rem">
+          <h3 style="margin:0">Assistant</h3>
+          <small>Same LangGraph agent as WhatsApp</small>
+        </div>
+        <div id="chat-log" class="chat-wrap" role="log" aria-live="polite"></div>
+        <div id="chat-draft" class="card draft-card" style="margin:.5rem 0;padding:.85rem" hidden>
+          <small id="chat-draft-to"></small>
+          <div id="chat-draft-body" class="draft-body"></div>
+          <div class="actions" style="margin-top:.5rem">
+            <button id="chat-draft-yes" type="button" class="sun sm">Approve</button>
+            <button id="chat-draft-no" type="button" class="ghost sm">Discard</button>
+          </div>
+        </div>
+        <form id="chat-form" class="composer">
+          <label class="soft file-btn" title="Upload bill or notice (JPG, PNG, PDF)">
+            📎<input id="doc-input" type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf">
+          </label>
+          <input id="chat-input" type="text" maxlength="4000" placeholder="Add a task, make an excuse, ask for a draft…" autocomplete="off" required>
+          <button id="chat-send" type="submit">Send</button>
+        </form>
       </div>
-      <button id="edit-btn" type="button" class="ghost">Edit</button>
-    </div>
-    <p id="p-about" class="about"></p>
-    <p id="save-status" class="status" role="status" aria-live="polite"></p>
-  </section>
-  <form id="profile" class="card" hidden>
-    <label>Name<input name="name" maxlength="60"></label>
-    <label>About you<textarea name="about" maxlength="500" rows="3" placeholder="Final exams in May, I focus best in the morning"></textarea></label>
-    <div class="hours">
-      <label>Morning plan hour<input name="wake" type="number" min="0" max="23" required></label>
-      <label>Quiet after hour<input name="sleep" type="number" min="1" max="24" required></label>
-    </div>
-    <div class="actions">
-      <button id="save-btn" type="submit">Save profile</button>
-      <button id="cancel-btn" type="button" class="ghost">Cancel</button>
-      <span id="form-status" class="status err" role="alert"></span>
-    </div>
-  </form>
-</div>
+    </section>
+
+    <!-- NOTES -->
+    <section id="view-notes" class="view" role="tabpanel" hidden>
+      <form id="note-save-form" class="card">
+        <h3>Save to memory</h3>
+        <small>Notes &amp; preferences stored with pgvector semantic search.</small>
+        <textarea id="note-text" rows="2" maxlength="4000" placeholder="e.g., I focus best from 9–11 AM; WiFi router password is under the desk" required style="margin-top:.55rem"></textarea>
+        <div class="actions">
+          <button id="note-save-btn" type="submit">Save note</button>
+          <span id="note-save-status" class="status"></span>
+        </div>
+      </form>
+      <form id="note-search-form" class="card" style="margin-top:.8rem">
+        <h3>Search memory</h3>
+        <div class="row" style="margin-top:.5rem">
+          <input id="note-query" type="text" maxlength="500" placeholder="Ask about a bill, note, or past task…" required>
+          <button id="note-search-btn" type="submit">Search</button>
+        </div>
+        <div id="note-results"></div>
+      </form>
+    </section>
+
+    <!-- PROFILE -->
+    <section id="view-profile" class="view" role="tabpanel" hidden>
+      <section id="profile-card" class="card">
+        <div class="profile-head">
+          <div id="avatar" class="avatar" aria-hidden="true">?</div>
+          <div class="profile-meta">
+            <strong id="p-name"></strong>
+            <small id="p-hours"></small>
+          </div>
+          <button id="edit-btn" type="button" class="ghost sm">Edit</button>
+        </div>
+        <p id="p-about" class="about"></p>
+        <p id="save-status" class="status" style="margin-top:.65rem" role="status" aria-live="polite"></p>
+      </section>
+
+      <form id="profile-form" class="card" hidden>
+        <h3>Edit profile</h3>
+        <label>Name<input name="name" maxlength="60"></label>
+        <label>About you<textarea name="about" maxlength="500" rows="3" placeholder="Final exams in May, I focus best in the morning"></textarea></label>
+        <div class="row">
+          <label>Morning plan hour (0–23)<input name="wake" type="number" min="0" max="23" required></label>
+          <label>Quiet after hour (1–24)<input name="sleep" type="number" min="1" max="24" required></label>
+        </div>
+        <div class="actions">
+          <button id="save-btn" type="submit">Save profile</button>
+          <button id="cancel-btn" type="button" class="ghost">Cancel</button>
+          <span id="form-status" class="status err" role="alert"></span>
+        </div>
+      </form>
+
+      <section class="card">
+        <h3>Accountability buddy</h3>
+        <small>Opt-in only. Your buddy sees tasks you're 2+ hours late on.</small>
+        <div id="buddy-info" style="margin-top:.5rem"></div>
+        <div class="actions">
+          <button id="buddy-create-btn" type="button" class="soft sm">Generate buddy code</button>
+          <button id="buddy-stop-btn" type="button" class="danger sm" hidden>Stop buddy</button>
+        </div>
+        <form id="buddy-accept-form" class="inline-panel">
+          <input id="buddy-code-input" type="text" maxlength="16" placeholder="Friend's buddy code" required>
+          <button type="submit" class="sm">Accept code</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <div class="switch-row">
+          <div>
+            <h3>Nudge calls (Twilio)</h3>
+            <small id="calls-desc">At most one call a day, never during quiet hours.</small>
+          </div>
+          <button id="calls-toggle" type="button" class="switch" role="switch" aria-checked="false" aria-label="Toggle nudge calls">
+            <span class="knob"></span>
+          </button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h3>Danger zone</h3>
+        <small>Deletes all your tasks, history, notes, drafts, profile, buddy links, and call settings.</small>
+        <div class="actions">
+          <button id="wipe-btn" type="button" class="danger sm">Delete my data</button>
+          <button id="wipe-confirm" type="button" class="danger sm" hidden>Yes, delete everything</button>
+          <button id="wipe-cancel" type="button" class="ghost sm" hidden>Cancel</button>
+        </div>
+      </section>
+    </section>
+  </div>
 </main>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
 <script>
 const $ = id => document.getElementById(id);
 const token = location.hash.slice(1);
-let lastProfile = null;
-async function api(path, method = "GET", body) {
-  const r = await fetch(path, {method, body: body && JSON.stringify(body),
-    headers: {Authorization: "Bearer " + token, "Content-Type": "application/json"}});
-  if (!r.ok) throw new Error(r.status === 401 ? "This link has expired. Send 'dashboard' on WhatsApp for a new one."
-    : r.status === 422 ? "Quiet hour must be later than the morning plan hour." : "Couldn't reach the server. Try again.");
+const TABS = ["today", "tasks", "chat", "notes", "profile"];
+const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+let state = null;
+let openTaskId = null;
+let sprintTick = null;
+let chatLoaded = false;
+let toastTimer = null;
+
+async function api(path, method = "GET", body, isForm = false) {
+  const headers = {Authorization: "Bearer " + token};
+  if (!isForm && body !== undefined) headers["Content-Type"] = "application/json";
+  const r = await fetch(path, {
+    method,
+    headers,
+    body: isForm ? body : body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  if (!r.ok) {
+    let detail = "";
+    try { detail = (await r.json()).detail || ""; } catch {}
+    throw new Error(
+      r.status === 401 ? "This link has expired. Send 'dashboard' on WhatsApp for a new one."
+      : r.status === 422 ? (detail || "Quiet hour must be later than the morning plan hour.")
+      : (detail || "Couldn't reach the server. Try again.")
+    );
+  }
   return r.json();
 }
-const say = text => $("msg").textContent = text;
+
+function toast(text, kind = "") {
+  const t = $("toast");
+  t.textContent = text;
+  t.className = "toast show" + (kind ? " " + kind : "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.className = "toast"; }, 3200);
+}
+
+function el(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text !== undefined && text !== null) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+
 const fmtHour = h => {
   const hr = ((h % 24) + 24) % 24;
   return `${hr % 12 || 12}:00 ${hr < 12 ? "AM" : "PM"}`;
 };
 const initials = name => (name.trim().split(/\s+/).map(w => w[0]).slice(0, 2).join("") || "?").toUpperCase();
-const finish = id => api(`/api/tasks/${id}/done`, "POST").then(load).catch(e => say(e.message));
-function el(tag, text) { const e = document.createElement(tag); e.textContent = text; return e; }
+const toISTIso = localVal => localVal ? `${localVal}:00+05:30` : null;
+const fmtDue = iso => {
+  try { return new Date(iso).toLocaleString([], {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"}); }
+  catch { return iso; }
+};
+
+/* Tabs */
+function switchTab(name) {
+  const idx = TABS.indexOf(name);
+  if (idx < 0) return;
+  $("tab-ind").style.transform = `translateX(${idx * 100}%)`;
+  document.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === name));
+  TABS.forEach(t => { $("view-" + t).hidden = t !== name; });
+  if (name === "chat" && !chatLoaded) loadHistory();
+}
+document.querySelectorAll(".tab").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+
+/* Sprint Countdown */
+function renderSprint(sprint) {
+  clearInterval(sprintTick);
+  if (!sprint || !sprint.ends) {
+    $("sprint-card").hidden = true;
+    return;
+  }
+  const endMs = new Date(sprint.ends).getTime();
+  const totalMs = 10 * 60 * 1000;
+  const update = () => {
+    const left = Math.max(0, endMs - Date.now());
+    const sec = Math.ceil(left / 1000);
+    $("sprint-timer").textContent = `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+    $("sprint-bar").style.width = `${Math.min(100, (left / totalMs) * 100)}%`;
+    $("sprint-card").hidden = false;
+    if (left <= 0) {
+      clearInterval(sprintTick);
+      toast("Sprint complete! Did you finish?", "ok");
+      $("sprint-card").hidden = true;
+    }
+  };
+  update();
+  sprintTick = setInterval(update, 1000);
+}
+
+/* Profile */
 function renderProfile(p) {
-  lastProfile = p;
   $("avatar").textContent = initials(p.name || "");
   $("p-name").textContent = p.name || "Your profile";
-  $("p-hours").textContent = `Active ${fmtHour(p.wake)} – ${fmtHour(p.sleep)} IST (morning plan at ${fmtHour(p.wake)})`;
+  $("p-hours").textContent = `Active ${fmtHour(p.wake)} – ${fmtHour(p.sleep)} IST · morning plan at ${fmtHour(p.wake)}`;
   $("p-about").textContent = p.about || "Add a short note about what you're working on.";
-  $("p-about").hidden = false;
-  for (const [k, v] of Object.entries(p)) $("profile").elements[k].value = v;
+  for (const [k, v] of Object.entries(p)) {
+    if ($("profile-form").elements[k]) $("profile-form").elements[k].value = v;
+  }
 }
 function toggleEdit(open) {
-  $("profile").hidden = !open;
+  $("profile-form").hidden = !open;
   $("profile-card").hidden = open;
   $("form-status").textContent = "";
-  if (open && lastProfile) renderProfile(lastProfile);
 }
-async function load(fillForm) {
-  const d = await api("/api/me");
-  const tasks = d.tasks.sort((a, b) => (a.due || "9").localeCompare(b.due || "9"));
-  const first = tasks[0];
-  $("hello").textContent = (d.profile.name ? d.profile.name + ", do" : "Do") + " only this now";
-  $("step").textContent = first ? first.steps[0] || first.title : "Nothing waiting. Send a task on WhatsApp.";
-  $("donebtn").hidden = !first;
-  $("donebtn").onclick = () => finish(first.id);
-  $("tasks").replaceChildren(...tasks.map(t => {
-    const li = el("li", ""), info = el("span", t.title), btn = el("button", "Done");
-    if (t.due) info.append(el("small", new Date(t.due).toLocaleString()));
-    btn.onclick = () => finish(t.id);
-    li.append(info, btn);
-    return li;
-  }));
-  $("streak").textContent = `${d.streak}-day streak`;
-  const max = Math.max(1, ...d.week);
-  $("week").setAttribute("aria-label", "Finished per day: " + d.week.join(", "));
-  $("week").replaceChildren(...d.week.map(n => { const b = el("div", ""); b.style.height = n / max * 100 + "%"; return b; }));
-  if (fillForm === true) {
-    renderProfile(d.profile);
-    toggleEdit(!d.profile.name);
-  } else {
-    renderProfile(d.profile);
+
+/* Drafts */
+function renderDraft(draft) {
+  const show = Boolean(draft);
+  $("today-draft").hidden = !show;
+  $("chat-draft").hidden = !show;
+  if (!show) return;
+  const to = `To: ${draft.recipient || "your contact"}`;
+  $("today-draft-to").textContent = to;
+  $("today-draft-body").textContent = draft.body;
+  $("chat-draft-to").textContent = to;
+  $("chat-draft-body").textContent = draft.body;
+}
+async function decideDraft(word) {
+  try {
+    const r = await api("/api/draft/decision", "POST", {message: word});
+    renderDraft(null);
+    if (chatLoaded) addBubble("assistant", r.reply);
+    toast(word === "yes" ? "Draft approved — tap link in Chat" : "Draft discarded", "ok");
+    if (word === "yes") switchTab("chat");
+  } catch (e) { toast(e.message, "err"); }
+}
+$("today-draft-yes").onclick = () => decideDraft("yes");
+$("today-draft-no").onclick = () => decideDraft("no");
+$("chat-draft-yes").onclick = () => decideDraft("yes");
+$("chat-draft-no").onclick = () => decideDraft("no");
+
+/* Tasks */
+function buildTaskCard(t) {
+  const card = el("div", "", "card task-item" + (openTaskId === t.id ? " open" : ""));
+  const top = el("div", "", "task-top");
+  const titleBtn = el("button", "", "task-title");
+  titleBtn.type = "button";
+  titleBtn.append(el("strong", t.title));
+  if (t.due) titleBtn.append(el("small", "Due " + fmtDue(t.due)));
+  titleBtn.onclick = () => {
+    openTaskId = openTaskId === t.id ? null : t.id;
+    document.querySelectorAll(".task-item").forEach(n => n.classList.remove("open"));
+    if (openTaskId === t.id) card.classList.add("open");
+  };
+  const doneBtn = el("button", "Done", "sm");
+  doneBtn.type = "button";
+  doneBtn.onclick = async () => {
+    doneBtn.disabled = true;
+    try { await api(`/api/tasks/${t.id}/done`, "POST"); toast("Task completed!", "ok"); await load(); }
+    catch (e) { toast(e.message, "err"); doneBtn.disabled = false; }
+  };
+  top.append(titleBtn, doneBtn);
+  card.append(top);
+
+  const expand = el("div", "", "task-expand");
+  const inner = el("div", "");
+  const ul = el("ol", "", "steps");
+  (t.steps || []).forEach(s => ul.append(el("li", s)));
+  inner.append(ul);
+
+  const acts = el("div", "", "actions");
+  const shrinkBtn = el("button", "Shrink (2m step)", "soft sm");
+  shrinkBtn.type = "button";
+  const reschedBtn = el("button", "Reschedule", "soft sm");
+  reschedBtn.type = "button";
+  acts.append(shrinkBtn, reschedBtn);
+
+  if (t.due) {
+    const calBtn = el("button", "Calendar link", "ghost sm");
+    calBtn.type = "button";
+    calBtn.onclick = async () => {
+      try {
+        const out = await api(`/api/tasks/${t.id}/calendar`);
+        window.open(out.url, "_blank", "noopener");
+      } catch (e) { toast(e.message, "err"); }
+    };
+    acts.append(calBtn);
   }
-  $("app").hidden = false;
-  say("");
+  inner.append(acts);
+
+  const sub = el("div", "");
+  shrinkBtn.onclick = () => {
+    sub.replaceChildren();
+    const panel = el("form", "", "inline-panel");
+    const inp = el("input"); inp.type = "text"; inp.maxLength = 200; inp.required = true;
+    inp.placeholder = "Tiny 2-minute first step…";
+    const go = el("button", "Save step", "sun sm"); go.type = "submit";
+    panel.append(inp, go);
+    panel.onsubmit = async e => {
+      e.preventDefault();
+      try { await api(`/api/tasks/${t.id}/shrink`, "POST", {first_step: inp.value}); toast("Added 2-minute step", "ok"); await load(); }
+      catch (err) { toast(err.message, "err"); }
+    };
+    sub.append(panel); inp.focus();
+  };
+  reschedBtn.onclick = () => {
+    sub.replaceChildren();
+    const panel = el("form", "", "inline-panel");
+    const inp = el("input"); inp.type = "datetime-local"; inp.required = true;
+    const go = el("button", "Update due", "sun sm"); go.type = "submit";
+    panel.append(inp, go);
+    panel.onsubmit = async e => {
+      e.preventDefault();
+      try { await api(`/api/tasks/${t.id}/reschedule`, "POST", {due: toISTIso(inp.value)}); toast("Task rescheduled", "ok"); await load(); }
+      catch (err) { toast(err.message, "err"); }
+    };
+    sub.append(panel); inp.focus();
+  };
+
+  inner.append(sub);
+  expand.append(inner);
+  card.append(expand);
+  return card;
 }
+
+/* Main Load */
+async function load(firstLoad = false) {
+  const d = await api("/api/me");
+  state = d;
+  const tasks = [...d.tasks].sort((a, b) => (a.due || "9").localeCompare(b.due || "9"));
+  const first = tasks[0];
+
+  $("top-streak").textContent = `${d.streak}-day streak`;
+  $("streak-title").textContent = `${d.streak}-day streak`;
+  $("recap-line").textContent = d.recap;
+  if (d.skip_hour !== null && d.skip_hour !== undefined) {
+    $("skip-tip").textContent = `Pattern noticed: you often postpone around ${fmtHour(d.skip_hour)}. Try scheduling hard tasks earlier.`;
+    $("skip-tip").hidden = false;
+  } else {
+    $("skip-tip").hidden = true;
+  }
+
+  $("hello").textContent = (d.profile.name ? d.profile.name + ", do" : "Do") + " only this now";
+  $("step").textContent = first ? (first.steps[0] || first.title) : "Nothing waiting. Add a task or chat.";
+  const meta = $("hero-meta");
+  meta.replaceChildren();
+  if (first) {
+    meta.append(el("span", first.title, "hero-badge"));
+    if (first.due) meta.append(el("span", "Due " + fmtDue(first.due), "hero-badge"));
+  }
+  $("hero-done").hidden = !first;
+  $("hero-snooze").hidden = !first;
+  $("hero-done").onclick = async () => {
+    try { await api(`/api/tasks/${first.id}/done`, "POST"); toast("Done! Nice momentum.", "ok"); await load(); }
+    catch (e) { toast(e.message, "err"); }
+  };
+  $("hero-snooze").onclick = async () => {
+    const later = new Date(Date.now() + 30 * 60 * 1000);
+    const pad = n => String(n).padStart(2, "0");
+    const ist = new Date(later.getTime() + 5.5 * 3600 * 1000);
+    const iso = `${ist.getUTCFullYear()}-${pad(ist.getUTCMonth()+1)}-${pad(ist.getUTCDate())}T${pad(ist.getUTCHours())}:${pad(ist.getUTCMinutes())}:00+05:30`;
+    try { await api(`/api/tasks/${first.id}/reschedule`, "POST", {due: iso}); toast("Snoozed 30 minutes", "ok"); await load(); }
+    catch (e) { toast(e.message, "err"); }
+  };
+
+  renderSprint(d.sprint);
+  renderDraft(d.draft);
+
+  // Weekly bars
+  const max = Math.max(1, ...d.week);
+  const now = new Date();
+  $("week").replaceChildren(...d.week.map((n, i) => {
+    const col = el("div", "", "day-col");
+    const bar = el("div", "", "day-bar" + (n === 0 ? " empty" : ""));
+    bar.style.height = n === 0 ? "5px" : `${Math.max(12, (n / max) * 100)}%`;
+    bar.title = `${n} task${n === 1 ? "" : "s"}`;
+    const dt = new Date(now); dt.setDate(now.getDate() - (6 - i));
+    col.append(bar, el("span", DAY_NAMES[dt.getDay()], "day-lbl"));
+    return col;
+  }));
+
+  // Tasks list
+  const list = $("task-list");
+  if (!tasks.length) list.replaceChildren(el("p", "No open tasks yet. Add one above or chat with the assistant.", "empty"));
+  else list.replaceChildren(...tasks.map(buildTaskCard));
+
+  // Buddy
+  const bi = $("buddy-info");
+  bi.replaceChildren();
+  if (d.buddy.has_buddy) bi.append(el("span", "Linked with an accountability buddy.", "status"));
+  else if (d.buddy.code) {
+    bi.append(el("small", "Share this code with your friend (they send: accept " + d.buddy.code + "):"));
+    const box = el("div", "", "code-box");
+    box.append(el("span", d.buddy.code));
+    const cp = el("button", "Copy", "soft sm"); cp.type = "button";
+    cp.onclick = () => { navigator.clipboard?.writeText(`accept ${d.buddy.code}`); toast("Copied buddy command", "ok"); };
+    box.append(cp);
+    bi.append(el("div", ""), box);
+  } else {
+    bi.append(el("small", "No buddy linked yet."));
+  }
+  if (d.buddy.helping > 0) bi.append(el("small", ` Helping ${d.buddy.helping} friend${d.buddy.helping === 1 ? "" : "s"}.`));
+  $("buddy-stop-btn").hidden = !(d.buddy.has_buddy || d.buddy.code || d.buddy.helping > 0);
+
+  // Calls
+  $("calls-toggle").classList.toggle("on", d.calls.enabled);
+  $("calls-toggle").setAttribute("aria-checked", String(d.calls.enabled));
+  $("calls-desc").textContent = d.calls.configured
+    ? (d.calls.enabled ? "Calls ON · max 1/day during your active hours." : "Calls OFF · turn on for gentle overdue call nudges.")
+    : "Twilio sender number (TWILIO_FROM) isn't configured on the server yet.";
+
+  renderProfile(d.profile);
+  if (firstLoad) {
+    toggleEdit(!d.profile.name);
+    $("app").hidden = false;
+    $("msg").textContent = "";
+    $("msg").hidden = true;
+  }
+}
+
+/* Hero buttons */
+$("hero-add").onclick = () => { switchTab("tasks"); $("new-title").focus(); };
+$("hero-sprint").onclick = async () => {
+  try { const r = await api("/api/sprint/start", "POST"); renderSprint(r.sprint); toast("10-minute focus sprint started!", "ok"); }
+  catch (e) { toast(e.message, "err"); }
+};
+$("sprint-stop").onclick = async () => {
+  try { await api("/api/sprint/stop", "POST"); renderSprint(null); toast("Sprint stopped"); }
+  catch (e) { toast(e.message, "err"); }
+};
+
+/* Add Task */
+$("add-task-form").onsubmit = async e => {
+  e.preventDefault();
+  const btn = $("add-task-btn"); btn.disabled = true;
+  const title = $("new-title").value.trim();
+  const due = toISTIso($("new-due").value);
+  const steps = $("new-steps").value.split(",").map(s => s.trim()).filter(Boolean);
+  try {
+    await api("/api/tasks", "POST", {title, due, steps});
+    e.target.reset();
+    toast("Task added!", "ok");
+    await load();
+  } catch (err) { toast(err.message, "err"); }
+  finally { btn.disabled = false; }
+};
+$("ask-ai-break").onclick = () => {
+  const title = $("new-title").value.trim();
+  if (!title) { $("new-title").focus(); return; }
+  switchTab("chat");
+  $("chat-input").value = `Break this into 3 small steps and add it as a task: ${title}`;
+  $("chat-form").requestSubmit();
+  $("new-title").value = "";
+};
+
+/* Chat */
+function addBubble(role, text) {
+  const log = $("chat-log");
+  const b = el("div", "", "bubble " + (role === "user" ? "user" : "assistant"));
+  const parts = String(text).split(/(https?:\/\/[^\s]+)/g);
+  parts.forEach(p => {
+    if (/^https?:\/\//.test(p)) {
+      const a = document.createElement("a");
+      a.href = p; a.target = "_blank"; a.rel = "noopener"; a.textContent = p;
+      a.style.color = "inherit"; a.style.textDecoration = "underline";
+      b.append(a);
+    } else {
+      b.append(document.createTextNode(p));
+    }
+  });
+  log.append(b);
+  log.scrollTop = log.scrollHeight;
+  return b;
+}
+function addTyping() {
+  const b = el("div", "", "bubble assistant typing");
+  b.append(el("span"), el("span"), el("span"));
+  $("chat-log").append(b);
+  $("chat-log").scrollTop = $("chat-log").scrollHeight;
+  return b;
+}
+async function loadHistory() {
+  chatLoaded = true;
+  try {
+    const d = await api("/api/history");
+    $("chat-log").replaceChildren();
+    if (!d.messages.length) addBubble("assistant", "Hi! Tell me a task, make an excuse, ask for a draft, or attach a bill photo/PDF.");
+    else d.messages.forEach(m => addBubble(m.role, m.content));
+  } catch (e) { toast(e.message, "err"); }
+}
+$("chat-form").onsubmit = async e => {
+  e.preventDefault();
+  const inp = $("chat-input");
+  const text = inp.value.trim();
+  if (!text) return;
+  inp.value = "";
+  $("chat-send").disabled = true;
+  addBubble("user", text);
+  const typing = addTyping();
+  try {
+    const r = await api("/api/chat", "POST", {message: text});
+    typing.remove();
+    addBubble("assistant", r.reply);
+    renderDraft(r.draft);
+    await load();
+  } catch (err) {
+    typing.remove();
+    toast(err.message, "err");
+  } finally {
+    $("chat-send").disabled = false;
+    inp.focus();
+  }
+};
+$("doc-input").onchange = async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  e.target.value = "";
+  addBubble("user", `📎 Uploaded ${file.name}`);
+  const typing = addTyping();
+  const fd = new FormData();
+  fd.append("file", file);
+  try {
+    const r = await api("/api/upload", "POST", fd, true);
+    typing.remove();
+    addBubble("assistant", r.reply);
+    toast("Document processed!", "ok");
+    await load();
+  } catch (err) {
+    typing.remove();
+    toast(err.message, "err");
+  }
+};
+
+/* Notes */
+$("note-save-form").onsubmit = async e => {
+  e.preventDefault();
+  const btn = $("note-save-btn"); btn.disabled = true;
+  try {
+    const r = await api("/api/notes", "POST", {text: $("note-text").value});
+    if (r.ok) { $("note-text").value = ""; $("note-save-status").textContent = "Saved to memory ✓"; toast("Note saved!", "ok"); }
+    else toast("Couldn't save embedding right now", "err");
+  } catch (err) { toast(err.message, "err"); }
+  finally { btn.disabled = false; setTimeout(() => { $("note-save-status").textContent = ""; }, 3500); }
+};
+$("note-search-form").onsubmit = async e => {
+  e.preventDefault();
+  const btn = $("note-search-btn"); btn.disabled = true;
+  try {
+    const r = await api("/api/notes/search", "POST", {question: $("note-query").value});
+    const box = $("note-results");
+    if (!r.notes.length) box.replaceChildren(el("p", "No matching notes yet.", "empty"));
+    else box.replaceChildren(...r.notes.map(n => el("div", n, "note-result")));
+  } catch (err) { toast(err.message, "err"); }
+  finally { btn.disabled = false; }
+};
+
+/* Profile */
 $("edit-btn").onclick = () => { $("save-status").textContent = ""; toggleEdit(true); };
 $("cancel-btn").onclick = () => toggleEdit(false);
-$("profile").onsubmit = async e => {
+$("profile-form").onsubmit = async e => {
   e.preventDefault();
-  const btn = $("save-btn");
-  btn.disabled = true;
-  btn.textContent = "Saving…";
+  const btn = $("save-btn"); btn.disabled = true; btn.textContent = "Saving…";
   $("form-status").textContent = "";
   const f = Object.fromEntries(new FormData(e.target));
   try {
@@ -151,15 +928,51 @@ $("profile").onsubmit = async e => {
     await load();
     toggleEdit(false);
     $("save-status").textContent = "Profile saved ✓";
+    toast("Profile saved ✓", "ok");
     setTimeout(() => { if ($("save-status").textContent === "Profile saved ✓") $("save-status").textContent = ""; }, 4000);
-  } catch (err) {
-    $("form-status").textContent = err.message;
-  } finally {
-    btn.disabled = false;
-    btn.textContent = "Save profile";
-  }
+  } catch (err) { $("form-status").textContent = err.message; }
+  finally { btn.disabled = false; btn.textContent = "Save profile"; }
 };
-load(true).catch(e => say(e.message));
+
+/* Buddy & Calls */
+$("buddy-create-btn").onclick = async () => {
+  try { await api("/api/buddy/create", "POST"); toast("Buddy code generated!", "ok"); await load(); }
+  catch (e) { toast(e.message, "err"); }
+};
+$("buddy-stop-btn").onclick = async () => {
+  try { await api("/api/buddy/stop", "POST"); toast("Buddy link removed", "ok"); await load(); }
+  catch (e) { toast(e.message, "err"); }
+};
+$("buddy-accept-form").onsubmit = async e => {
+  e.preventDefault();
+  try {
+    const r = await api("/api/buddy/accept", "POST", {code: $("buddy-code-input").value});
+    $("buddy-code-input").value = "";
+    toast(r.reply, r.reply.includes("now") ? "ok" : "err");
+    await load();
+  } catch (err) { toast(err.message, "err"); }
+};
+$("calls-toggle").onclick = async () => {
+  const next = !(state && state.calls.enabled);
+  try { const r = await api("/api/calls", "POST", {enabled: next}); toast(r.reply, "ok"); await load(); }
+  catch (e) { toast(e.message, "err"); }
+};
+
+/* Danger zone */
+$("wipe-btn").onclick = () => { $("wipe-btn").hidden = true; $("wipe-confirm").hidden = false; $("wipe-cancel").hidden = false; };
+$("wipe-cancel").onclick = () => { $("wipe-btn").hidden = false; $("wipe-confirm").hidden = true; $("wipe-cancel").hidden = true; };
+$("wipe-confirm").onclick = async () => {
+  try {
+    await api("/api/me", "DELETE");
+    $("wipe-cancel").click();
+    $("chat-log").replaceChildren();
+    chatLoaded = false;
+    toast("All your data was deleted.", "ok");
+    await load();
+  } catch (e) { toast(e.message, "err"); }
+};
+
+load(true).catch(e => { $("msg").textContent = e.message; });
 </script>
 </body>
 </html>

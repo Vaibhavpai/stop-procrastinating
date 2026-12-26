@@ -21,6 +21,13 @@ CREATE TABLE IF NOT EXISTS plans("user" TEXT, day TEXT, PRIMARY KEY("user", day)
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS completed TIMESTAMPTZ;
 CREATE TABLE IF NOT EXISTS profiles("user" TEXT PRIMARY KEY, name TEXT DEFAULT '',
   about TEXT DEFAULT '', wake INT DEFAULT 8, sleep INT DEFAULT 22);
+ALTER TABLE events ADD COLUMN IF NOT EXISTS created TIMESTAMPTZ DEFAULT now();
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS buddy_told TEXT;
+CREATE TABLE IF NOT EXISTS sprints("user" TEXT PRIMARY KEY, ends TIMESTAMPTZ);
+CREATE TABLE IF NOT EXISTS buddies("user" TEXT PRIMARY KEY, code TEXT, buddy TEXT);
+CREATE TABLE IF NOT EXISTS contacts("user" TEXT PRIMARY KEY, seen TIMESTAMPTZ);
+ALTER TABLE contacts ADD COLUMN IF NOT EXISTS lang TEXT;
+CREATE TABLE IF NOT EXISTS callers("user" TEXT PRIMARY KEY);
 """
 _ready = False
 
@@ -92,7 +99,8 @@ def clear_draft(user):
 
 
 def delete_user(user):
-    for table in ("tasks", "history", "docs", "drafts", "events", "plans", "profiles"):
+    query('DELETE FROM buddies WHERE buddy=%s', (user,))
+    for table in ("tasks", "history", "docs", "drafts", "events", "plans", "profiles", "sprints", "buddies", "contacts", "callers"):
         query(f'DELETE FROM {table} WHERE "user"=%s', (user,))
 
 
@@ -118,7 +126,8 @@ def skip_hour(user, minimum=3):
 def reachable_users():
     """Users inside WhatsApp's 24-hour free-form window (1 hour of margin)."""
     rows = query("SELECT DISTINCT \"user\" FROM history WHERE role='user' "
-                 "AND created > now() - interval '23 hours'")
+                 "AND created > now() - interval '23 hours' UNION "
+                 "SELECT \"user\" FROM contacts WHERE seen > now() - interval '23 hours'")
     return [r["user"] for r in rows]
 
 
@@ -157,3 +166,8 @@ def done_days(user):
     rows = query("SELECT (completed AT TIME ZONE 'Asia/Kolkata')::date AS d FROM tasks "
                  'WHERE "user"=%s AND completed IS NOT NULL', (user,))
     return [r["d"] for r in rows]
+
+
+def touch(user):
+    query('INSERT INTO contacts("user",seen) VALUES (%s, now()) ON CONFLICT ("user") DO UPDATE SET seen=now()',
+          (user,))

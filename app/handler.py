@@ -3,7 +3,7 @@ import logging
 from collections import defaultdict
 from urllib.parse import quote
 
-from app import db, web
+from app import calls, db, extras, web
 from app.agent import graph
 from app.rag import store
 from app.services import sarvam, whatsapp
@@ -31,6 +31,8 @@ def command(user, text):
         return "Your data is deleted."
     if word in ("dashboard", "profile"):
         return web.link(user)
+    if reply := extras.command(user, word) or calls.command(user, word):
+        return reply
     draft = db.get_draft(user)
     if draft and word in YES | NO:
         db.clear_draft(user)
@@ -52,6 +54,7 @@ async def respond(user, msg):
         audio = await whatsapp.download_media(msg["audio"]["id"])
         text, detected = await sarvam.transcribe(audio)
         language = detected or "hi-IN"
+        db.query('UPDATE contacts SET lang=%s WHERE "user"=%s', (language, user))
     elif kind in ("image", "document"):
         media = msg[kind]
         mime = media.get("mime_type", "")
@@ -84,6 +87,7 @@ async def handle(msg: dict) -> None:
     user = msg["from"]
     async with locks[user]:
         try:
+            db.touch(user)
             reply, language = await respond(user, msg)
             await whatsapp.send_text(user, reply)  # text first: faster, and a fallback
         except Exception:

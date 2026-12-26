@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager, suppress
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 
-from app import db, handler, scheduler, web
+from app import calls, db, handler, scheduler, web
 from app.config import env
 from app.services import whatsapp
 
@@ -22,6 +22,7 @@ app = FastAPI(title="Stop Procrastinating", lifespan=lifespan)
 
 
 app.include_router(web.router)
+app.include_router(calls.router)
 
 
 @app.get("/health")

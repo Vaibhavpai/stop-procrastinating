@@ -4,7 +4,7 @@ import logging
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from app import db, handler
+from app import calls, db, extras, handler
 from app.services import sarvam, whatsapp
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -48,6 +48,11 @@ def nudge_text(task):
 
 async def tick(now=None):
     now = now or datetime.now(IST)
+    for step in (extras.end_sprints, extras.weekly_recaps, extras.alert_buddies, calls.place_due_calls):
+        try:
+            await step(now, send)
+        except Exception:
+            logging.exception("%s failed", step.__name__)
     for user in db.reachable_users():
         try:
             profile = db.get_profile(user)
