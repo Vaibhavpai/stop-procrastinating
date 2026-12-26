@@ -1,13 +1,27 @@
+import asyncio
 import json
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 
-from app import db, handler
+from app import db, handler, scheduler, web
 from app.config import env
 from app.services import whatsapp
 
-app = FastAPI(title="Stop Procrastinating")
+@asynccontextmanager
+async def lifespan(app):
+    job = asyncio.create_task(scheduler.loop())
+    yield
+    job.cancel()
+    with suppress(asyncio.CancelledError):
+        await job
+
+
+app = FastAPI(title="Stop Procrastinating", lifespan=lifespan)
+
+
+app.include_router(web.router)
 
 
 @app.get("/health")

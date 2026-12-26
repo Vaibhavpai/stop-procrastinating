@@ -5,8 +5,7 @@ from app import db, handler
 from app.services import sarvam, whatsapp
 
 
-def test_voice_note_creates_task(monkeypatch, tmp_path):
-    monkeypatch.setenv("DB_PATH", str(tmp_path / "t.db"))
+def test_voice_note_creates_task(monkeypatch):
     sent = []
     args = json.dumps({"title": "bill", "steps": ["a", "b", "c"]})
     replies = [

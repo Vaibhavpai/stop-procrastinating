@@ -22,14 +22,13 @@ def test_verify(monkeypatch):
     assert client.get("/webhook", params=params).status_code == 403
 
 
-def test_signature_and_dedup(monkeypatch, tmp_path):
+def test_signature_and_dedup(monkeypatch):
     handled = []
 
     async def fake(msg):
         handled.append(msg["id"])
 
     monkeypatch.setattr(handler, "handle", fake)
-    monkeypatch.setenv("DB_PATH", str(tmp_path / "t.db"))
     monkeypatch.setenv("WHATSAPP_APP_SECRET", "s")
     body = json.dumps({"entry": [{"changes": [{"value": {"messages": [
         {"id": "m1", "type": "text", "from": "91x", "text": {"body": "hi"}}]}}]}]}).encode()

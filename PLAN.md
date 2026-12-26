@@ -8,18 +8,18 @@ Deadline: treat **Dec 29 night** as final (confirm on Discord). Assumes a solo b
 - Never commit `.env`.
 
 ## Phase 0: Setup (Dec 25)
-- [ ] Repo, `.env.example`, FastAPI `/health`
-- [ ] Sarvam API key, WhatsApp Cloud API test number
-- [ ] Deploy the empty app, point the webhook at it
-- [ ] One test call each: chat, STT, TTS, Document AI, embeddings
+- [x] Repo, `.env.example`, FastAPI `/health`
+- [x] Sarvam API key, WhatsApp Cloud API test number
+- [x] Deploy the empty app, point the webhook at it (verified locally via ngrok)
+- [x] One test call each: chat, STT, TTS, embeddings (Document AI pending Phase 2)
 
 **Exit:** a WhatsApp text is echoed back from the deployed server.
 
 ## Phase 1: Voice agent core (Dec 26)
-- [ ] Webhook signature check, message de-duplication
-- [ ] Voice note → Saaras → text; reply → Bulbul → voice
-- [ ] LangGraph agent: add, list, complete, reschedule
-- [ ] Break it down, language mirroring
+- [x] Webhook signature check, message de-duplication
+- [x] Voice note → Saaras → text; reply → Bulbul → voice
+- [x] LangGraph agent: add, list, complete, reschedule
+- [x] Break it down, language mirroring
 
 **Exit:** a Hindi voice note creates a task and returns 3 steps.
 

@@ -1,9 +1,13 @@
 """One live call each: chat, TTS, STT, embeddings. Run: python -m scripts.smoke_sarvam"""
+import asyncio
 import base64
+import mimetypes
+import sys
 
 import httpx
 
 from app.config import env
+from app.services.sarvam import parse_document
 
 BASE = "https://api.sarvam.ai"
 client = httpx.Client(base_url=BASE, timeout=60,
@@ -55,3 +59,10 @@ def embed():
 
 for name, fn in [("chat", chat), ("tts", tts), ("stt", stt), ("embeddings", embed)]:
     check(name, fn)
+
+if len(sys.argv) > 1:  # optional: python -m scripts.smoke_sarvam bill.pdf
+    path = sys.argv[1]
+    mime = mimetypes.guess_type(path)[0]
+    with open(path, "rb") as f:
+        data = f.read()
+    check("document", lambda: asyncio.run(parse_document(data, path, mime))[:300])

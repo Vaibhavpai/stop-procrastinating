@@ -63,7 +63,9 @@ docker-compose.yml
 .env.example
 ```
 
-Phase 1 uses SQLite (`DB_PATH`); Postgres arrives in Phase 2. SQLite on an ephemeral disk is wiped on redeploy.
+`DATABASE_URL` needs Postgres with pgvector. `docker compose up` provides one locally.
+Calendar is an "add to calendar" link (no OAuth). Approved drafts open as a prefilled link; you press send.
+Tests wipe the database in `TEST_DATABASE_URL`.
 
 ## Environment
 ```
@@ -73,8 +75,7 @@ WHATSAPP_PHONE_ID=
 WHATSAPP_VERIFY_TOKEN=
 WHATSAPP_APP_SECRET=
 DATABASE_URL=
-GOOGLE_CLIENT_ID=
-GOOGLE_CLIENT_SECRET=
+DOC_LANGUAGE=en-IN
 TELEPHONY_API_KEY=
 ```
 

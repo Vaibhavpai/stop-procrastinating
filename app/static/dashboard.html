@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Your next step</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef1f8;--ink:#1d1b4b;--soft:#5b5a82;--sun:#ffb000;--card:#fff;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#14132e;--ink:#eef0ff;--soft:#a9a8cc;--card:#201f44;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Bricolage Grotesque",system-ui,sans-serif}
+main{max-width:40rem;margin:auto;padding:1.5rem 1rem}
+#next{background:var(--sun);color:#1d1b4b;padding:1.5rem;border-radius:1.5rem 1.5rem 1.5rem 0}
+#next h1{font-size:clamp(1.8rem,7vw,2.8rem);line-height:1.1;margin:.3rem 0 1rem}
+h2{font-size:1.25rem;margin:2rem 0 .5rem}
+p{margin:0}
+button{font:inherit;font-weight:700;border:0;border-radius:99px;padding:.5rem 1.2rem;background:#1d1b4b;color:#fff;cursor:pointer}
+li{display:flex;justify-content:space-between;gap:1rem;align-items:center;padding:.7rem 0;border-bottom:1px solid #8884}
+ul{list-style:none;padding:0;margin:0}
+small{display:block;color:var(--soft)}
+#week{display:flex;gap:.4rem;align-items:flex-end;height:5rem}
+#week div{flex:1;min-height:4px;background:var(--sun);border-radius:4px 4px 0 0}
+label{display:block;margin:.7rem 0}
+input,textarea{display:block;width:100%;font:inherit;padding:.6rem;border-radius:.5rem;border:1px solid #8886;background:var(--card);color:var(--ink)}
+.hours{display:flex;gap:1rem}.hours label{flex:1}
+.card{background:var(--card);border:1px solid #8884;border-radius:1rem;padding:1.1rem 1.2rem;margin-top:.5rem}
+.profile-head{display:flex;align-items:center;gap:.9rem}
+.avatar{width:2.8rem;height:2.8rem;border-radius:99px;background:var(--sun);color:#1d1b4b;font-weight:700;display:grid;place-items:center;flex-shrink:0}
+.profile-meta{flex:1;min-width:0}
+.profile-meta strong{display:block;font-size:1.1rem}
+.pill{display:inline-block;margin-top:.6rem;font-size:.85rem;padding:.2rem .7rem;border-radius:99px;background:#8882;color:var(--ink)}
+.about{margin-top:.65rem;color:var(--soft);white-space:pre-wrap}
+.actions{display:flex;align-items:center;gap:.8rem;margin-top:.9rem;flex-wrap:wrap}
+.ghost{background:transparent;color:var(--ink);border:1px solid #8886}
+.status{font-size:.9rem;font-weight:700;color:#1b7a3d}
+.status.err{color:#c62828}
+@media(prefers-color-scheme:dark){.status{color:#6ee79c}.status.err{color:#ff8a8a}}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<p id="msg" role="status">Loading…</p>
+<div id="app" hidden>
+  <section id="next"><p id="hello"></p><h1 id="step"></h1><button id="donebtn">Mark task done</button></section>
+  <h2>Open tasks</h2><ul id="tasks"></ul>
+  <h2 id="streak"></h2><div id="week" role="img"></div><small>Tasks finished, last 7 days</small>
+  <h2>Profile</h2>
+  <section id="profile-card" class="card">
+    <div class="profile-head">
+      <div id="avatar" class="avatar" aria-hidden="true">?</div>
+      <div class="profile-meta">
+        <strong id="p-name"></strong>
+        <small id="p-hours"></small>
+      </div>
+      <button id="edit-btn" type="button" class="ghost">Edit</button>
+    </div>
+    <p id="p-about" class="about"></p>
+    <p id="save-status" class="status" role="status" aria-live="polite"></p>
+  </section>
+  <form id="profile" class="card" hidden>
+    <label>Name<input name="name" maxlength="60"></label>
+    <label>About you<textarea name="about" maxlength="500" rows="3" placeholder="Final exams in May, I focus best in the morning"></textarea></label>
+    <div class="hours">
+      <label>Morning plan hour<input name="wake" type="number" min="0" max="23" required></label>
+      <label>Quiet after hour<input name="sleep" type="number" min="1" max="24" required></label>
+    </div>
+    <div class="actions">
+      <button id="save-btn" type="submit">Save profile</button>
+      <button id="cancel-btn" type="button" class="ghost">Cancel</button>
+      <span id="form-status" class="status err" role="alert"></span>
+    </div>
+  </form>
+</div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const token = location.hash.slice(1);
+let lastProfile = null;
+async function api(path, method = "GET", body) {
+  const r = await fetch(path, {method, body: body && JSON.stringify(body),
+    headers: {Authorization: "Bearer " + token, "Content-Type": "application/json"}});
+  if (!r.ok) throw new Error(r.status === 401 ? "This link has expired. Send 'dashboard' on WhatsApp for a new one."
+    : r.status === 422 ? "Quiet hour must be later than the morning plan hour." : "Couldn't reach the server. Try again.");
+  return r.json();
+}
+const say = text => $("msg").textContent = text;
+const fmtHour = h => {
+  const hr = ((h % 24) + 24) % 24;
+  return `${hr % 12 || 12}:00 ${hr < 12 ? "AM" : "PM"}`;
+};
+const initials = name => (name.trim().split(/\s+/).map(w => w[0]).slice(0, 2).join("") || "?").toUpperCase();
+const finish = id => api(`/api/tasks/${id}/done`, "POST").then(load).catch(e => say(e.message));
+function el(tag, text) { const e = document.createElement(tag); e.textContent = text; return e; }
+function renderProfile(p) {
+  lastProfile = p;
+  $("avatar").textContent = initials(p.name || "");
+  $("p-name").textContent = p.name || "Your profile";
+  $("p-hours").textContent = `Active ${fmtHour(p.wake)} – ${fmtHour(p.sleep)} IST (morning plan at ${fmtHour(p.wake)})`;
+  $("p-about").textContent = p.about || "Add a short note about what you're working on.";
+  $("p-about").hidden = false;
+  for (const [k, v] of Object.entries(p)) $("profile").elements[k].value = v;
+}
+function toggleEdit(open) {
+  $("profile").hidden = !open;
+  $("profile-card").hidden = open;
+  $("form-status").textContent = "";
+  if (open && lastProfile) renderProfile(lastProfile);
+}
+async function load(fillForm) {
+  const d = await api("/api/me");
+  const tasks = d.tasks.sort((a, b) => (a.due || "9").localeCompare(b.due || "9"));
+  const first = tasks[0];
+  $("hello").textContent = (d.profile.name ? d.profile.name + ", do" : "Do") + " only this now";
+  $("step").textContent = first ? first.steps[0] || first.title : "Nothing waiting. Send a task on WhatsApp.";
+  $("donebtn").hidden = !first;
+  $("donebtn").onclick = () => finish(first.id);
+  $("tasks").replaceChildren(...tasks.map(t => {
+    const li = el("li", ""), info = el("span", t.title), btn = el("button", "Done");
+    if (t.due) info.append(el("small", new Date(t.due).toLocaleString()));
+    btn.onclick = () => finish(t.id);
+    li.append(info, btn);
+    return li;
+  }));
+  $("streak").textContent = `${d.streak}-day streak`;
+  const max = Math.max(1, ...d.week);
+  $("week").setAttribute("aria-label", "Finished per day: " + d.week.join(", "));
+  $("week").replaceChildren(...d.week.map(n => { const b = el("div", ""); b.style.height = n / max * 100 + "%"; return b; }));
+  if (fillForm === true) {
+    renderProfile(d.profile);
+    toggleEdit(!d.profile.name);
+  } else {
+    renderProfile(d.profile);
+  }
+  $("app").hidden = false;
+  say("");
+}
+$("edit-btn").onclick = () => { $("save-status").textContent = ""; toggleEdit(true); };
+$("cancel-btn").onclick = () => toggleEdit(false);
+$("profile").onsubmit = async e => {
+  e.preventDefault();
+  const btn = $("save-btn");
+  btn.disabled = true;
+  btn.textContent = "Saving…";
+  $("form-status").textContent = "";
+  const f = Object.fromEntries(new FormData(e.target));
+  try {
+    await api("/api/profile", "PUT", {...f, wake: +f.wake, sleep: +f.sleep});
+    await load();
+    toggleEdit(false);
+    $("save-status").textContent = "Profile saved ✓";
+    setTimeout(() => { if ($("save-status").textContent === "Profile saved ✓") $("save-status").textContent = ""; }, 4000);
+  } catch (err) {
+    $("form-status").textContent = err.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Save profile";
+  }
+};
+load(true).catch(e => say(e.message));
+</script>
+</body>
+</html>
