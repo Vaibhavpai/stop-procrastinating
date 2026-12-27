@@ -2,16 +2,20 @@
 import base64
 import hashlib
 import hmac
+import re
+import secrets
 import time
+from collections import defaultdict, deque
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, model_validator
 
-from app import calls, db, extras, handler
+from app import calls, db, extras, handler, quotes
 from app.agent import graph, tools
 from app.config import env
 from app.rag import store
@@ -28,6 +32,41 @@ ALLOWED_MIMES = {
     "image/png": "png",
     "application/pdf": "pdf",
 }
+MAGIC_BYTES = {
+    "image/jpeg": (b"\xff\xd8\xff",),
+    "image/png": (b"\x89PNG\r\n\x1a\n",),
+    "application/pdf": (b"%PDF-",),
+}
+MAX_OPEN_TASKS = 200
+MAX_OPEN_GOALS = 50
+_rate_buckets: dict[tuple[str, str], deque[float]] = defaultdict(deque)
+_CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def _clean_text(value: str) -> str:
+    return _CTRL_RE.sub("", value).strip()
+
+
+def _valid_due(value: str | None) -> str | None:
+    if not value or not value.strip():
+        return None
+    raw = value.strip()
+    try:
+        datetime.fromisoformat(raw)
+    except ValueError:
+        raise HTTPException(422, detail="Invalid due date/time format (expected ISO 8601).")
+    return raw
+
+
+def _rate_limit(user: str, bucket: str, limit: int, window_s: int = 60) -> None:
+    now = time.monotonic()
+    q = _rate_buckets[(user, bucket)]
+    cutoff = now - window_s
+    while q and q[0] < cutoff:
+        q.popleft()
+    if len(q) >= limit:
+        raise HTTPException(429, detail="Too many requests. Please slow down and try again.")
+    q.append(now)
 
 
 def _sign(data: str) -> str:
@@ -47,11 +86,16 @@ def link(user: str) -> str:
 
 
 def current_user(authorization: str = Header("")) -> str:
+    if not env("DASHBOARD_SECRET"):
+        raise HTTPException(401)
     data, _, signature = authorization.removeprefix("Bearer ").partition(".")
-    if env("DASHBOARD_SECRET") and hmac.compare_digest(signature.encode(), _sign(data).encode()):
-        user, expires = base64.urlsafe_b64decode(data).decode().rsplit("|", 1)
-        if int(expires) > time.time():
-            return user
+    if data and signature and hmac.compare_digest(signature.encode(), _sign(data).encode()):
+        try:
+            user, expires = base64.urlsafe_b64decode(data).decode().rsplit("|", 1)
+            if int(expires) > time.time():
+                return user
+        except Exception:
+            pass
     raise HTTPException(401)
 
 
@@ -100,6 +144,20 @@ class BuddyAccept(BaseModel):
 
 class CallToggle(BaseModel):
     enabled: bool
+
+
+class GoalCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    horizon: Literal["daily", "short", "long"] = "short"
+    duration_days: int = Field(ge=1, le=3650)
+
+
+class GoalCheckIn(BaseModel):
+    delta: int = Field(default=1, ge=-30, le=30)
+
+
+class FriendAdd(BaseModel):
+    code: str = Field(min_length=1, max_length=24)
 
 
 def streak(days, today):
@@ -155,17 +213,31 @@ def me(user: str = Depends(current_user)):
     now = datetime.now(IST)
     today = now.date()
     days = db.done_days(user)
+    tasks = db.list_tasks(user)
+    goals = db.list_goals(user)
+    cur_streak = streak(days, today)
+    week_counts = [sum(d == today - timedelta(days=i) for d in days) for i in range(6, -1, -1)]
+    done_7d = sum(week_counts)
+    dodged = db.query(
+        'SELECT count(*) AS n FROM events WHERE "user"=%s AND created > now() - interval \'7 days\'',
+        (user,),
+    )[0]["n"]
+    recap_text = (f"Your week: {done_7d} done, {dodged} postponed, {len(tasks)} open. "
+                  f"Streak: {cur_streak} days.")
     return {
         "profile": db.get_profile(user),
-        "tasks": db.list_tasks(user),
-        "week": [sum(d == today - timedelta(days=i) for d in days) for i in range(6, -1, -1)],
-        "streak": streak(days, today),
-        "recap": extras.recap(user, now),
+        "tasks": tasks,
+        "goals": goals,
+        "week": week_counts,
+        "streak": cur_streak,
+        "recap": recap_text,
         "sprint": _sprint_state(user),
         "buddy": _buddy_state(user),
         "calls": _calls_state(user),
         "draft": db.get_draft(user),
         "skip_hour": db.skip_hour(user),
+        "friend_count": len(db.list_friends(user)),
+        "quote": quotes.daily_quote(today),
     }
 
 
@@ -177,9 +249,15 @@ def update(profile: Profile, user: str = Depends(current_user)):
 
 @router.post("/api/tasks")
 def create_task(task: TaskCreate, user: str = Depends(current_user)):
-    clean_steps = [s.strip() for s in task.steps if s.strip()] or [task.title.strip()]
-    due = task.due.strip() if task.due and task.due.strip() else None
-    return db.add_task(user, task.title.strip(), clean_steps, due)
+    _rate_limit(user, "tasks", 60)
+    if len(db.list_tasks(user)) >= MAX_OPEN_TASKS:
+        raise HTTPException(400, detail=f"Limit reached: max {MAX_OPEN_TASKS} open tasks.")
+    title = _clean_text(task.title)
+    if not title:
+        raise HTTPException(422, detail="Task title cannot be empty.")
+    clean_steps = [_clean_text(s) for s in task.steps if _clean_text(s)] or [title]
+    due = _valid_due(task.due)
+    return db.add_task(user, title, clean_steps, due)
 
 
 @router.post("/api/tasks/{task_id}/done")
@@ -198,7 +276,10 @@ def shrink(task_id: int, body: TaskShrink, user: str = Depends(current_user)):
 
 @router.post("/api/tasks/{task_id}/reschedule")
 async def reschedule(task_id: int, body: TaskReschedule, user: str = Depends(current_user)):
-    if not (await tools.reschedule_task(user, task_id, body.due.strip()))["ok"]:
+    due = _valid_due(body.due)
+    if not due:
+        raise HTTPException(422, detail="Due time is required.")
+    if not (await tools.reschedule_task(user, task_id, due))["ok"]:
         raise HTTPException(404)
     return {"ok": True}
 
@@ -218,9 +299,12 @@ def history(user: str = Depends(current_user)):
 
 @router.post("/api/chat")
 async def chat(body: ChatIn, user: str = Depends(current_user)):
+    _rate_limit(user, "chat", 20)
+    text = _clean_text(body.message)
+    if not text:
+        raise HTTPException(422, detail="Message cannot be empty.")
     async with handler.locks[user]:
         db.touch(user)
-        text = body.message.strip()
         if reply := handler.command(user, text):
             db.add_history(user, "user", text)
             db.add_history(user, "assistant", reply)
@@ -233,12 +317,15 @@ async def chat(body: ChatIn, user: str = Depends(current_user)):
 
 @router.post("/api/upload")
 async def upload(file: UploadFile = File(...), user: str = Depends(current_user)):
+    _rate_limit(user, "upload", 10)
     mime = file.content_type or ""
     if mime not in ALLOWED_MIMES:
         raise HTTPException(400, detail="Only JPG, PNG and PDF files are supported.")
     data = await file.read()
     if len(data) > 15 * 1024 * 1024:
         raise HTTPException(400, detail="File must be under 15 MB.")
+    if not any(data.startswith(sig) for sig in MAGIC_BYTES[mime]):
+        raise HTTPException(400, detail="File contents do not match the declared file type.")
     async with handler.locks[user]:
         db.touch(user)
         ext = ALLOWED_MIMES[mime]
@@ -273,13 +360,15 @@ def sprint_stop(user: str = Depends(current_user)):
 
 @router.post("/api/notes")
 async def save_note(body: NoteIn, user: str = Depends(current_user)):
-    ok = await store.remember(user, body.text.strip())
+    _rate_limit(user, "notes", 30)
+    ok = await store.remember(user, _clean_text(body.text))
     return {"ok": ok}
 
 
 @router.post("/api/notes/search")
 async def search_notes(body: NoteQuery, user: str = Depends(current_user)):
-    notes = await store.search(user, body.question.strip(), k=5)
+    _rate_limit(user, "notes", 30)
+    notes = await store.search(user, _clean_text(body.question), k=5)
     return {"notes": notes}
 
 
@@ -309,3 +398,197 @@ def toggle_calls(body: CallToggle, user: str = Depends(current_user)):
 def wipe(user: str = Depends(current_user)):
     db.delete_user(user)
     return {"ok": True}
+
+
+@router.get("/api/goals")
+def get_goals(user: str = Depends(current_user)):
+    return {"goals": db.list_goals(user)}
+
+
+@router.post("/api/goals")
+def create_goal(goal: GoalCreate, user: str = Depends(current_user)):
+    _rate_limit(user, "goals", 60)
+    if sum(1 for g in db.list_goals(user) if not g["done"]) >= MAX_OPEN_GOALS:
+        raise HTTPException(400, detail=f"Limit reached: max {MAX_OPEN_GOALS} active goals.")
+    title = _clean_text(goal.title)
+    if not title:
+        raise HTTPException(422, detail="Goal title cannot be empty.")
+    today = datetime.now(IST).date()
+    target = today + timedelta(days=max(0, goal.duration_days - 1))
+    return db.add_goal(user, title, goal.horizon, goal.duration_days, target)
+
+
+@router.post("/api/goals/{goal_id}/checkin")
+def goal_checkin(goal_id: int, body: GoalCheckIn, user: str = Depends(current_user)):
+    row = db.check_in_goal(user, goal_id, body.delta)
+    if not row:
+        raise HTTPException(404)
+    return row
+
+
+@router.post("/api/goals/{goal_id}/done")
+def goal_done(goal_id: int, user: str = Depends(current_user)):
+    if not db.complete_goal(user, goal_id):
+        raise HTTPException(404)
+    return {"ok": True}
+
+
+@router.delete("/api/goals/{goal_id}")
+def goal_delete(goal_id: int, user: str = Depends(current_user)):
+    if not db.delete_goal(user, goal_id):
+        raise HTTPException(404)
+    return {"ok": True}
+
+
+def _friend_card(uid: str, today, is_me: bool = False):
+    prof = db.get_profile(uid)
+    days = db.done_days(uid)
+    week_done = sum(today - timedelta(days=6) <= d <= today for d in days)
+    active_goals = sum(1 for g in db.list_goals(uid) if not g["done"])
+    fallback_name = "You" if is_me else f"Friend {hashlib.sha256(uid.encode()).hexdigest()[:4].upper()}"
+    return {
+        "ref": "me" if is_me else hashlib.sha256(uid.encode()).hexdigest()[:12],
+        "name": prof["name"] or fallback_name,
+        "about": prof["about"] or "",
+        "streak": streak(days, today),
+        "week_done": week_done,
+        "active_goals": active_goals,
+        "is_me": is_me,
+    }
+
+
+@router.get("/api/friends")
+def get_friends(user: str = Depends(current_user)):
+    today = datetime.now(IST).date()
+    code = db.get_or_create_friend_code(user, f"SP-{secrets.token_hex(3).upper()}")
+    board = [_friend_card(user, today, is_me=True)]
+    for fid in db.list_friends(user):
+        board.append(_friend_card(fid, today, is_me=False))
+    board.sort(key=lambda r: (r["streak"], r["week_done"], r["active_goals"]), reverse=True)
+    return {"code": code, "leaderboard": board}
+
+
+@router.post("/api/friends/add")
+def add_friend(body: FriendAdd, user: str = Depends(current_user)):
+    _rate_limit(user, "friends_add", 10)
+    friend, err = db.add_friend_by_code(user, _clean_text(body.code))
+    if err:
+        raise HTTPException(400, detail=err)
+    return get_friends(user)
+
+
+@router.delete("/api/friends/{ref}")
+def delete_friend(ref: str, user: str = Depends(current_user)):
+    for fid in db.list_friends(user):
+        if hashlib.sha256(fid.encode()).hexdigest()[:12] == ref:
+            db.remove_friend(user, fid)
+            return get_friends(user)
+    raise HTTPException(404)
+
+
+LEAGUE_TIERS = [
+    ("Bronze", 0, 100),
+    ("Silver", 100, 250),
+    ("Gold", 250, 450),
+    ("Platinum", 450, 700),
+    ("Diamond", 700, 1200),
+]
+
+LEAGUE_BOTS = [
+    ("Aarav Bot", "Exam sprint daily", 160, 6, 9),
+    ("Meera Bot", "Zero-procrastination mornings", 135, 5, 7),
+    ("Kabir Bot", "Shipping side projects", 110, 4, 6),
+    ("Diya Bot", "Deep work 9-11 AM", 92, 4, 5),
+    ("Rohan Bot", "Placement prep grind", 74, 3, 4),
+    ("Ananya Bot", "2-minute rule fan", 58, 2, 3),
+    ("Vikram Bot", "Evening study club", 42, 2, 2),
+    ("Zoya Bot", "Small steps every day", 28, 1, 2),
+    ("Dev Bot", "Just getting started", 14, 1, 1),
+]
+
+
+def _tier_for(xp: int):
+    for name, low, high in LEAGUE_TIERS:
+        if xp < high or name == "Diamond":
+            return {"name": name, "min": low, "max": high}
+    return {"name": "Bronze", "min": 0, "max": 100}
+
+
+def _xp_for_user(uid: str, today):
+    days = db.done_days(uid)
+    week_done = sum(today - timedelta(days=6) <= d <= today for d in days)
+    cur_streak = streak(days, today)
+    goals = db.list_goals(uid)
+    done_goals = sum(1 for g in goals if g["done"])
+    checkins = sum(g["progress"] for g in goals)
+    xp = week_done * 15 + cur_streak * 10 + done_goals * 20 + checkins * 5
+    return xp, cur_streak, week_done
+
+
+@router.get("/api/league")
+def get_league(user: str = Depends(current_user)):
+    now = datetime.now(IST)
+    today = now.date()
+    day_of_week = today.weekday() + 1  # 1 (Mon) .. 7 (Sun)
+    scale = 0.65 + (day_of_week / 7.0) * 0.55
+
+    my_xp, my_streak, my_week_done = _xp_for_user(user, today)
+    my_prof = db.get_profile(user)
+    tier = _tier_for(my_xp)
+
+    # Days left until Sunday night IST reset
+    days_left = 7 - now.weekday()
+
+    entries = [{
+        "ref": "me",
+        "name": my_prof["name"] or "You",
+        "tagline": my_prof["about"] or "Climbing the board",
+        "xp": my_xp,
+        "streak": my_streak,
+        "week_done": my_week_done,
+        "is_me": True,
+        "is_bot": False,
+    }]
+
+    for fid in db.list_friends(user):
+        fxp, fstreak, fwd = _xp_for_user(fid, today)
+        fprof = db.get_profile(fid)
+        entries.append({
+            "ref": hashlib.sha256(fid.encode()).hexdigest()[:12],
+            "name": fprof["name"] or f"Friend {hashlib.sha256(fid.encode()).hexdigest()[:4].upper()}",
+            "tagline": fprof["about"] or "Friend",
+            "xp": fxp,
+            "streak": fstreak,
+            "week_done": fwd,
+            "is_me": False,
+            "is_bot": False,
+        })
+
+    # Seeded deterministic bot variance per ISO week so ranks feel lively
+    week_num = today.isocalendar()[1]
+    for i, (bname, btag, base_xp, bstreak, bdone) in enumerate(LEAGUE_BOTS):
+        jitter = ((week_num * 37 + i * 19) % 25) - 10
+        bxp = max(10, int(round((base_xp + jitter) * scale)))
+        entries.append({
+            "ref": f"bot-{i}",
+            "name": bname,
+            "tagline": btag,
+            "xp": bxp,
+            "streak": bstreak,
+            "week_done": max(1, int(round(bdone * scale))),
+            "is_me": False,
+            "is_bot": True,
+        })
+
+    entries.sort(key=lambda r: (r["xp"], r["streak"], r["week_done"]), reverse=True)
+    for rank, e in enumerate(entries, 1):
+        e["rank"] = rank
+        e["zone"] = "promote" if rank <= 3 else ("demote" if rank > len(entries) - 2 else "safe")
+
+    return {
+        "tier": tier,
+        "tiers": [{"name": n, "min": lo, "max": hi} for n, lo, hi in LEAGUE_TIERS],
+        "my_xp": my_xp,
+        "days_left": days_left,
+        "entries": entries,
+    }

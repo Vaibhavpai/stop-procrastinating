@@ -4,7 +4,7 @@ import logging
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from app import calls, db, extras, handler
+from app import calls, db, extras, handler, quotes
 from app.services import sarvam, whatsapp
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -63,7 +63,8 @@ async def tick(now=None):
                 if now.hour == profile["wake"] and tasks and db.claim_plan(user, now.date().isoformat()):
                     tasks.sort(key=lambda t: (t["due"] is None, t["due"] or ""))
                     lines = "\n".join(f"{i}. {t['title']}" for i, t in enumerate(tasks[:3], 1))
-                    await send(user, f"Morning. Today's top tasks:\n{lines}")
+                    quote = quotes.daily_quote(now.date())
+                    await send(user, f'"{quote}"\n\nMorning. Today\'s top tasks:\n{lines}')
                 for task in db.pending_nudges(user):
                     when = due_time(task["due"])
                     if when and when <= now:

@@ -1,4 +1,6 @@
 import json
+import queue
+import threading
 
 import psycopg
 from psycopg.rows import dict_row
@@ -28,19 +30,99 @@ CREATE TABLE IF NOT EXISTS buddies("user" TEXT PRIMARY KEY, code TEXT, buddy TEX
 CREATE TABLE IF NOT EXISTS contacts("user" TEXT PRIMARY KEY, seen TIMESTAMPTZ);
 ALTER TABLE contacts ADD COLUMN IF NOT EXISTS lang TEXT;
 CREATE TABLE IF NOT EXISTS callers("user" TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS goals(
+  id SERIAL PRIMARY KEY,
+  "user" TEXT,
+  title TEXT,
+  horizon TEXT,
+  duration_days INT DEFAULT 7,
+  progress INT DEFAULT 0,
+  target_date DATE,
+  done BOOLEAN DEFAULT FALSE,
+  created TIMESTAMPTZ DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS friend_codes("user" TEXT PRIMARY KEY, code TEXT UNIQUE);
+CREATE TABLE IF NOT EXISTS friends("user" TEXT, friend TEXT, created TIMESTAMPTZ DEFAULT now(),
+  PRIMARY KEY("user", friend));
 """
-_ready = False
+_ready_dsn: str | None = None
+_pool_dsn: str | None = None
+_pool: queue.LifoQueue = queue.LifoQueue(maxsize=6)
+_lock = threading.Lock()
+
+
+def _open_conn(dsn: str):
+    return psycopg.connect(
+        dsn,
+        row_factory=dict_row,
+        autocommit=True,
+        connect_timeout=10,
+        options="-c statement_timeout=8000",
+    )
+
+
+def _acquire(dsn: str):
+    global _pool_dsn, _ready_dsn
+    with _lock:
+        if _pool_dsn != dsn:
+            while not _pool.empty():
+                try:
+                    _pool.get_nowait().close()
+                except Exception:
+                    pass
+            _pool_dsn = dsn
+            _ready_dsn = None
+    try:
+        con = _pool.get_nowait()
+        if con.closed or con.broken:
+            con = _open_conn(dsn)
+    except queue.Empty:
+        con = _open_conn(dsn)
+    return con
+
+
+def _release(con, dsn: str):
+    if con is None or con.closed or con.broken or _pool_dsn != dsn:
+        try:
+            con.close()
+        except Exception:
+            pass
+        return
+    try:
+        _pool.put_nowait(con)
+    except queue.Full:
+        con.close()
 
 
 def query(sql, params=()):
-    """Run one statement; returns rows (dicts) or the affected row count."""
-    global _ready
-    with psycopg.connect(env("DATABASE_URL"), row_factory=dict_row) as con:
-        if not _ready:
-            con.execute(SCHEMA)
-            _ready = True
-        cur = con.execute(sql, params)
-        return cur.fetchall() if cur.description else cur.rowcount
+    """Run one statement using a reusable pooled connection."""
+    global _ready_dsn
+    dsn = env("DATABASE_URL")
+    con = None
+    for attempt in range(2):
+        try:
+            con = _acquire(dsn)
+            if _ready_dsn != dsn:
+                with _lock:
+                    if _ready_dsn != dsn:
+                        con.execute(SCHEMA)
+                        _ready_dsn = dsn
+            cur = con.execute(sql, params)
+            result = cur.fetchall() if cur.description else cur.rowcount
+            _release(con, dsn)
+            return result
+        except psycopg.OperationalError:
+            if con is not None:
+                try:
+                    con.close()
+                except Exception:
+                    pass
+                con = None
+            if attempt == 1:
+                raise
+        except Exception:
+            _release(con, dsn)
+            raise
 
 
 def first_time(msg_id):
@@ -100,7 +182,9 @@ def clear_draft(user):
 
 def delete_user(user):
     query('DELETE FROM buddies WHERE buddy=%s', (user,))
-    for table in ("tasks", "history", "docs", "drafts", "events", "plans", "profiles", "sprints", "buddies", "contacts", "callers"):
+    query('DELETE FROM friends WHERE friend=%s', (user,))
+    for table in ("tasks", "history", "docs", "drafts", "events", "plans", "profiles",
+                  "sprints", "buddies", "contacts", "callers", "goals", "friend_codes", "friends"):
         query(f'DELETE FROM {table} WHERE "user"=%s', (user,))
 
 
@@ -171,3 +255,81 @@ def done_days(user):
 def touch(user):
     query('INSERT INTO contacts("user",seen) VALUES (%s, now()) ON CONFLICT ("user") DO UPDATE SET seen=now()',
           (user,))
+
+
+def add_goal(user, title, horizon, duration_days, target_date):
+    row = query(
+        'INSERT INTO goals("user",title,horizon,duration_days,target_date) '
+        'VALUES (%s,%s,%s,%s,%s) RETURNING id,title,horizon,duration_days,progress,target_date,done',
+        (user, title, horizon, duration_days, target_date),
+    )[0]
+    row["target_date"] = row["target_date"].isoformat() if row["target_date"] else None
+    return row
+
+
+def list_goals(user):
+    rows = query(
+        'SELECT id,title,horizon,duration_days,progress,target_date,done '
+        'FROM goals WHERE "user"=%s ORDER BY done, target_date NULLS LAST, id DESC',
+        (user,),
+    )
+    for r in rows:
+        r["target_date"] = r["target_date"].isoformat() if r["target_date"] else None
+    return rows
+
+
+def check_in_goal(user, goal_id, delta=1):
+    rows = query(
+        'UPDATE goals SET progress = LEAST(duration_days, GREATEST(0, progress + %s)), '
+        'done = (LEAST(duration_days, GREATEST(0, progress + %s)) >= duration_days) '
+        'WHERE id=%s AND "user"=%s '
+        'RETURNING id,title,horizon,duration_days,progress,target_date,done',
+        (delta, delta, goal_id, user),
+    )
+    if not rows:
+        return None
+    r = rows[0]
+    r["target_date"] = r["target_date"].isoformat() if r["target_date"] else None
+    return r
+
+
+def complete_goal(user, goal_id):
+    return query(
+        'UPDATE goals SET done=TRUE, progress=duration_days WHERE id=%s AND "user"=%s',
+        (goal_id, user),
+    ) == 1
+
+
+def delete_goal(user, goal_id):
+    return query('DELETE FROM goals WHERE id=%s AND "user"=%s', (goal_id, user)) == 1
+
+
+def get_or_create_friend_code(user, code):
+    rows = query('SELECT code FROM friend_codes WHERE "user"=%s', (user,))
+    if rows:
+        return rows[0]["code"]
+    query('INSERT INTO friend_codes("user",code) VALUES (%s,%s) ON CONFLICT DO NOTHING', (user, code))
+    rows = query('SELECT code FROM friend_codes WHERE "user"=%s', (user,))
+    return rows[0]["code"]
+
+
+def add_friend_by_code(user, code):
+    rows = query('SELECT "user" FROM friend_codes WHERE UPPER(code)=UPPER(%s)', (code.strip(),))
+    if not rows:
+        return None, "Friend code not found."
+    friend = rows[0]["user"]
+    if friend == user:
+        return None, "You can't add yourself."
+    query('INSERT INTO friends("user",friend) VALUES (%s,%s) ON CONFLICT DO NOTHING', (user, friend))
+    query('INSERT INTO friends("user",friend) VALUES (%s,%s) ON CONFLICT DO NOTHING', (friend, user))
+    return friend, None
+
+
+def list_friends(user):
+    rows = query('SELECT friend FROM friends WHERE "user"=%s ORDER BY created', (user,))
+    return [r["friend"] for r in rows]
+
+
+def remove_friend(user, friend):
+    query('DELETE FROM friends WHERE ("user"=%s AND friend=%s) OR ("user"=%s AND friend=%s)',
+          (user, friend, friend, user))

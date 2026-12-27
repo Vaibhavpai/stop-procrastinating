@@ -5,6 +5,8 @@ import {
   Calendar,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Copy,
   Flame,
@@ -20,8 +22,11 @@ import {
   Settings,
   Sparkles,
   StickyNote,
+  Target,
   Timer,
   Trash2,
+  Trophy,
+  UserPlus,
   Users,
   X,
   Zap,
@@ -31,6 +36,9 @@ import { api, fmtDue, fmtHour, initials, plusMinutesIST, toISTIso } from "./api.
 const WORKSPACE_NAV = [
   { id: "today", label: "Overview", icon: LayoutDashboard },
   { id: "tasks", label: "Tasks", icon: ListTodo },
+  { id: "goals", label: "Goals", icon: Target },
+  { id: "league", label: "League", icon: Trophy },
+  { id: "friends", label: "Friends", icon: Users },
   { id: "chat", label: "Assistant", icon: MessageSquare },
   { id: "notes", label: "Memory", icon: StickyNote },
 ];
@@ -38,6 +46,9 @@ const ACCOUNT_NAV = [{ id: "profile", label: "Profile & Settings", icon: Setting
 const PAGE_META = {
   today: { title: "Overview", sub: "Focus on one tiny step right now." },
   tasks: { title: "Tasks", sub: "Break big tasks down, reschedule, or send to Google Calendar." },
+  goals: { title: "Goals", sub: "Set daily, short-term, and long-term goals with clear durations." },
+  league: { title: "Weekly League", sub: "Compete with bots and friends using real XP from tasks, goals & streaks." },
+  friends: { title: "Friends & Streaks", sub: "Add friends by code and keep each other consistent." },
   chat: { title: "Assistant", sub: "Same LangGraph agent as WhatsApp — plus bill/PDF uploads." },
   notes: { title: "Memory", sub: "Semantic notes and document recall powered by pgvector." },
   profile: { title: "Profile & Settings", sub: "Manage your schedule, buddy links, and call nudges." },
@@ -151,6 +162,10 @@ export default function App() {
           <span>{label}</span>
         </span>
         {id === "tasks" && data.tasks.length > 0 && <span className="nav-badge">{data.tasks.length}</span>}
+        {id === "goals" && (data.goals || []).filter((g) => !g.done).length > 0 && (
+          <span className="nav-badge">{(data.goals || []).filter((g) => !g.done).length}</span>
+        )}
+        {id === "friends" && data.friend_count > 0 && <span className="nav-badge">{data.friend_count}</span>}
       </button>
     );
   };
@@ -166,7 +181,7 @@ export default function App() {
               <Zap size={17} strokeWidth={2.6} />
             </div>
             <div>
-              <div className="brand-name">Stop Procrastinating</div>
+              <div className="brand-name">Lock In</div>
               <span className="brand-sub">Focus workspace</span>
             </div>
           </div>
@@ -276,6 +291,11 @@ export default function App() {
                     }}
                   />
                 )}
+                {tab === "goals" && (
+                  <GoalsView goals={data.goals || []} refresh={refresh} showToast={showToast} />
+                )}
+                {tab === "league" && <LeagueView showToast={showToast} />}
+                {tab === "friends" && <FriendsView showToast={showToast} refreshParent={refresh} />}
                 {tab === "chat" && (
                   <ChatView
                     draft={data.draft}
@@ -337,10 +357,13 @@ function TodayView({ data, first, nextTasks, weekDone, sprintSec, sprintText, re
         <div className="kpi">
           <div className="kpi-top">
             <span>Current streak</span>
-            <Flame size={15} />
+            <Flame size={16} className={data.streak > 0 ? "streak-flame active" : "streak-flame"} />
           </div>
-          <div className="kpi-val">{data.streak}d</div>
-          <div className="kpi-sub">Keep it alive today</div>
+          <div className="kpi-val" style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+            <span>{data.streak}d</span>
+            {data.streak > 0 && <Flame size={20} className="streak-flame active" />}
+          </div>
+          <div className="kpi-sub">{data.streak > 0 ? "On fire — keep it going" : "Complete 1 task to ignite"}</div>
         </div>
         <div className="kpi">
           <div className="kpi-top">
@@ -526,7 +549,10 @@ function TodayView({ data, first, nextTasks, weekDone, sprintSec, sprintText, re
           <section className="card">
             <div className="card-head" style={{ marginBottom: "0.35rem" }}>
               <h3 className="card-title">Weekly momentum</h3>
-              <small>{data.streak}-day streak</small>
+              <small style={{ display: "inline-flex", alignItems: "center", gap: "0.25rem" }}>
+                <Flame size={13} className={data.streak > 0 ? "streak-flame active" : "streak-flame"} />
+                {data.streak}-day streak
+              </small>
             </div>
             <small>{data.recap}</small>
             <div className="week" role="img" aria-label={`Finished per day: ${data.week.join(", ")}`}>
@@ -569,6 +595,17 @@ function TodayView({ data, first, nextTasks, weekDone, sprintSec, sprintText, re
               </button>
             </div>
           </section>
+
+          {data.quote && (
+            <section className="card quote-card">
+              <div className="quote-eyebrow">
+                <Sparkles size={13} /> Daily motivation
+              </div>
+              <p className="quote-text">"{data.quote}"</p>
+            </section>
+          )}
+
+          <MiniCalendar tasks={data.tasks || []} goals={data.goals || []} />
         </div>
       </div>
     </>
@@ -1402,6 +1439,634 @@ function ProfileView({ data, refresh, showToast }) {
                 style={{ marginLeft: data.calls.enabled ? "auto" : 0 }}
               />
             </button>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+const HORIZON_OPTIONS = [
+  { id: "daily", label: "Daily", defaultDays: 1, presets: [1] },
+  { id: "short", label: "Short-term", defaultDays: 7, presets: [7, 14, 30] },
+  { id: "long", label: "Long-term", defaultDays: 90, presets: [60, 90, 180, 365] },
+];
+
+function GoalsView({ goals, refresh, showToast }) {
+  const [title, setTitle] = useState("");
+  const [horizon, setHorizon] = useState("short");
+  const [duration, setDuration] = useState(7);
+  const [filter, setFilter] = useState("all");
+  const [saving, setSaving] = useState(false);
+
+  const visible = useMemo(() => {
+    if (filter === "all") return goals;
+    return goals.filter((g) => g.horizon === filter);
+  }, [goals, filter]);
+
+  const currentOpt = HORIZON_OPTIONS.find((h) => h.id === horizon) || HORIZON_OPTIONS[1];
+
+  async function addGoal(e) {
+    e.preventDefault();
+    if (!title.trim()) return;
+    setSaving(true);
+    try {
+      await api("/api/goals", "POST", {
+        title: title.trim(),
+        horizon,
+        duration_days: Math.max(1, Number(duration) || 1),
+      });
+      setTitle("");
+      showToast("Goal created!", "ok");
+      await refresh();
+    } catch (err) {
+      showToast(err.message, "err");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="stack">
+      <form className="card" onSubmit={addGoal}>
+        <h3>Set a new goal</h3>
+        <small>Pick a timeframe and duration — check in daily to fill the progress bar.</small>
+
+        <div className="horizon-pills" style={{ marginTop: "0.75rem" }}>
+          {HORIZON_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              className={`horizon-pill${horizon === opt.id ? " active" : ""}`}
+              onClick={() => {
+                setHorizon(opt.id);
+                setDuration(opt.defaultDays);
+              }}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="row" style={{ marginTop: "0.75rem" }}>
+          <input
+            type="text"
+            maxLength={200}
+            placeholder={
+              horizon === "daily"
+                ? "e.g., Study 2 GRE quant sets"
+                : horizon === "short"
+                ? "e.g., Finish placement resume & apply to 10 roles"
+                : "e.g., Score 325+ on GRE"
+            }
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            required
+          />
+          <input
+            type="number"
+            min={1}
+            max={3650}
+            value={duration}
+            onChange={(e) => setDuration(e.target.value)}
+            aria-label="Duration in days"
+            style={{ maxWidth: "9rem" }}
+          />
+        </div>
+
+        <div className="actions" style={{ marginTop: "0.65rem" }}>
+          {currentOpt.presets.map((d) => (
+            <button
+              key={d}
+              type="button"
+              className={`filter-pill${Number(duration) === d ? " active" : ""}`}
+              onClick={() => setDuration(d)}
+            >
+              {d} {d === 1 ? "day" : "days"}
+            </button>
+          ))}
+          <button type="submit" className="btn" disabled={saving} style={{ marginLeft: "auto" }}>
+            <Target size={15} /> {saving ? "Saving…" : "Create goal"}
+          </button>
+        </div>
+      </form>
+
+      <div>
+        <div className="filters">
+          {[
+            ["all", `All (${goals.length})`],
+            ["daily", "Daily"],
+            ["short", "Short-term"],
+            ["long", "Long-term"],
+          ].map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className={`filter-pill${filter === id ? " active" : ""}`}
+              onClick={() => setFilter(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {!visible.length ? (
+          <div className="card empty-state">No goals here yet. Set one above to start tracking momentum.</div>
+        ) : (
+          <div className="grid-2">
+            <AnimatePresence initial={false}>
+              {visible.map((g) => {
+                const pct = Math.min(100, Math.round((g.progress / Math.max(1, g.duration_days)) * 100));
+                return (
+                  <motion.div
+                    key={g.id}
+                    layout
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.96 }}
+                    className={`card goal-card${g.done ? " done" : ""}`}
+                  >
+                    <div className="goal-top">
+                      <div style={{ minWidth: 0 }}>
+                        <span className={`goal-tag ${g.horizon}`}>
+                          {g.horizon === "daily" ? "Daily" : g.horizon === "short" ? "Short-term" : "Long-term"}
+                        </span>
+                        <h3 style={{ margin: 0 }}>{g.title}</h3>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn ghost sm"
+                        aria-label="Delete goal"
+                        onClick={async () => {
+                          try {
+                            await api(`/api/goals/${g.id}`, "DELETE");
+                            showToast("Goal deleted");
+                            await refresh();
+                          } catch (e) {
+                            showToast(e.message, "err");
+                          }
+                        }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+
+                    <div className="goal-meta">
+                      <span>
+                        {g.progress} / {g.duration_days} {g.duration_days === 1 ? "day" : "days"} ({pct}%)
+                      </span>
+                      {g.target_date && <span>Target: {g.target_date}</span>}
+                    </div>
+                    <div className="bar-track" style={{ marginTop: 0 }}>
+                      <motion.div
+                        className="bar-fill"
+                        initial={{ width: 0 }}
+                        animate={{ width: `${pct}%` }}
+                        transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                      />
+                    </div>
+
+                    <div className="actions" style={{ marginTop: "0.45rem" }}>
+                      {!g.done ? (
+                        <>
+                          <button
+                            type="button"
+                            className="btn sun sm"
+                            onClick={async () => {
+                              try {
+                                await api(`/api/goals/${g.id}/checkin`, "POST", { delta: 1 });
+                                showToast("Progress checked in!", "ok");
+                                await refresh();
+                              } catch (e) {
+                                showToast(e.message, "err");
+                              }
+                            }}
+                          >
+                            <Check size={14} /> Check in +1
+                          </button>
+                          <button
+                            type="button"
+                            className="btn soft sm"
+                            onClick={async () => {
+                              try {
+                                await api(`/api/goals/${g.id}/done`, "POST");
+                                showToast("Goal completed!", "ok");
+                                await refresh();
+                              } catch (e) {
+                                showToast(e.message, "err");
+                              }
+                            }}
+                          >
+                            Mark complete
+                          </button>
+                        </>
+                      ) : (
+                        <span className="status-ok" style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
+                          <CheckCircle2 size={15} /> Completed
+                        </span>
+                      )}
+                    </div>
+                  </motion.div>
+                );
+              })}
+            </AnimatePresence>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function FriendsView({ showToast, refreshParent }) {
+  const [boardData, setBoardData] = useState(null);
+  const [codeInput, setCodeInput] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const loadFriends = useCallback(async () => {
+    const d = await api("/api/friends");
+    setBoardData(d);
+    return d;
+  }, []);
+
+  useEffect(() => {
+    loadFriends().catch((e) => showToast(e.message, "err"));
+  }, [loadFriends, showToast]);
+
+  if (!boardData) {
+    return <div className="card empty-state">Loading friends &amp; streaks…</div>;
+  }
+
+  return (
+    <div className="grid-main">
+      <div className="stack">
+        <section className="card">
+          <div className="card-head">
+            <h3 className="card-title">
+              <Flame size={16} /> Streak leaderboard
+            </h3>
+            <small>{boardData.leaderboard.length} people</small>
+          </div>
+          {boardData.leaderboard.map((person, idx) => (
+            <motion.div
+              key={person.ref}
+              layout
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: idx * 0.04 }}
+              className={`leader-row${person.is_me ? " me" : ""}`}
+            >
+              <div className={`rank-num${idx === 0 ? " top" : ""}`}>{idx + 1}</div>
+              <div className="avatar">{initials(person.name)}</div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <strong style={{ display: "block", fontSize: "0.94rem" }}>
+                  {person.name} {person.is_me ? "(You)" : ""}
+                </strong>
+                {person.about && (
+                  <small style={{ display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                    {person.about}
+                  </small>
+                )}
+              </div>
+              <div className="leader-stats">
+                <span className="stat-chip">
+                  <Flame size={13} className={person.streak > 0 ? "streak-flame active" : "streak-flame"} /> {person.streak}d
+                </span>
+                <span className="stat-chip">{person.week_done} done</span>
+                <span className="stat-chip">{person.active_goals} goals</span>
+                {!person.is_me && (
+                  <button
+                    type="button"
+                    className="btn ghost sm"
+                    aria-label={`Remove ${person.name}`}
+                    onClick={async () => {
+                      try {
+                        const d = await api(`/api/friends/${person.ref}`, "DELETE");
+                        setBoardData(d);
+                        showToast("Friend removed");
+                        await refreshParent();
+                      } catch (e) {
+                        showToast(e.message, "err");
+                      }
+                    }}
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
+            </motion.div>
+          ))}
+        </section>
+      </div>
+
+      <div className="stack">
+        <section className="invite-banner">
+          <strong style={{ fontSize: "1rem", display: "block" }}>Your friend code</strong>
+          <small style={{ color: "rgba(26,22,8,0.72)" }}>
+            Share this so friends can add you and compare streaks (private tasks &amp; notes stay hidden).
+          </small>
+          <div className="invite-code">
+            <span>{boardData.code}</span>
+            <button
+              type="button"
+              className="btn sm"
+              style={{ background: "#171408", color: "#fff" }}
+              onClick={() => {
+                navigator.clipboard?.writeText(boardData.code);
+                showToast("Friend code copied!", "ok");
+              }}
+            >
+              <Copy size={13} /> Copy
+            </button>
+          </div>
+        </section>
+
+        <form
+          className="card"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!codeInput.trim()) return;
+            setBusy(true);
+            try {
+              const d = await api("/api/friends/add", "POST", { code: codeInput.trim() });
+              setBoardData(d);
+              setCodeInput("");
+              showToast("Friend added! You can now see each other's streak.", "ok");
+              await refreshParent();
+            } catch (err) {
+              showToast(err.message, "err");
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <h3 className="card-title">
+            <UserPlus size={16} /> Add a friend
+          </h3>
+          <small>Enter a friend's `SP-XXXXXX` code to link up.</small>
+          <div className="row" style={{ marginTop: "0.7rem" }}>
+            <input
+              type="text"
+              maxLength={24}
+              placeholder="e.g., SP-A1B2C3"
+              value={codeInput}
+              onChange={(e) => setCodeInput(e.target.value)}
+              required
+            />
+            <button type="submit" className="btn" disabled={busy} style={{ flex: "0 0 auto" }}>
+              {busy ? "Adding…" : "Add"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function MiniCalendar({ tasks, goals }) {
+  const today = useMemo(() => new Date(), []);
+  const pad = (n) => String(n).padStart(2, "0");
+  const keyOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const todayKey = keyOf(today);
+
+  const [cursor, setCursor] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
+  const [selected, setSelected] = useState(todayKey);
+
+  const taskMap = useMemo(() => {
+    const m = {};
+    tasks.forEach((t) => {
+      if (!t.due) return;
+      const k = t.due.slice(0, 10);
+      (m[k] ||= []).push(t);
+    });
+    return m;
+  }, [tasks]);
+
+  const goalMap = useMemo(() => {
+    const m = {};
+    goals.forEach((g) => {
+      if (!g.target_date || g.done) return;
+      const k = g.target_date.slice(0, 10);
+      (m[k] ||= []).push(g);
+    });
+    return m;
+  }, [goals]);
+
+  const year = cursor.getFullYear();
+  const month = cursor.getMonth();
+  const monthLabel = cursor.toLocaleString([], { month: "long", year: "numeric" });
+  const firstDow = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const prevMonthDays = new Date(year, month, 0).getDate();
+
+  const cells = [];
+  for (let i = firstDow - 1; i >= 0; i--) {
+    cells.push({ date: new Date(year, month - 1, prevMonthDays - i), muted: true });
+  }
+  for (let d = 1; d <= daysInMonth; d++) {
+    cells.push({ date: new Date(year, month, d), muted: false });
+  }
+  while (cells.length % 7 !== 0) {
+    cells.push({ date: new Date(year, month + 1, cells.length - firstDow - daysInMonth + 1), muted: true });
+  }
+
+  const selTasks = taskMap[selected] || [];
+  const selGoals = goalMap[selected] || [];
+
+  return (
+    <section className="card">
+      <div className="cal-head">
+        <strong>{monthLabel}</strong>
+        <div className="cal-nav">
+          <button
+            type="button"
+            aria-label="Previous month"
+            onClick={() => setCursor(new Date(year, month - 1, 1))}
+          >
+            <ChevronLeft size={14} />
+          </button>
+          <button
+            type="button"
+            aria-label="Next month"
+            onClick={() => setCursor(new Date(year, month + 1, 1))}
+          >
+            <ChevronRight size={14} />
+          </button>
+        </div>
+      </div>
+
+      <div className="cal-grid">
+        {["S", "M", "T", "W", "T", "F", "S"].map((d, i) => (
+          <div key={i} className="cal-dow">
+            {d}
+          </div>
+        ))}
+        {cells.map(({ date, muted }) => {
+          const k = keyOf(date);
+          const hasTask = Boolean(taskMap[k]?.length);
+          const hasGoal = Boolean(goalMap[k]?.length);
+          const cls = [
+            "cal-day",
+            muted ? "muted" : "",
+            k === todayKey ? "today" : "",
+            k === selected ? "selected" : "",
+          ]
+            .filter(Boolean)
+            .join(" ");
+          return (
+            <button key={k} type="button" className={cls} onClick={() => setSelected(k)}>
+              <span>{date.getDate()}</span>
+              <span className="cal-dots">
+                {hasTask && <span className="cal-dot task" />}
+                {hasGoal && <span className="cal-dot goal" />}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="cal-legend">
+        <span>
+          <i className="cal-dot task" style={{ display: "inline-block" }} /> Task due
+        </span>
+        <span>
+          <i className="cal-dot goal" style={{ display: "inline-block" }} /> Goal target
+        </span>
+      </div>
+
+      <div className="cal-agenda">
+        <small style={{ fontWeight: 700 }}>
+          {selected === todayKey ? "Today" : selected}
+        </small>
+        {!selTasks.length && !selGoals.length ? (
+          <small>Nothing scheduled.</small>
+        ) : (
+          <>
+            {selTasks.map((t) => (
+              <div key={`t-${t.id}`} className="cal-item">
+                <i className="cal-dot task" style={{ width: 6, height: 6, flexShrink: 0 }} />
+                <span>{t.title}</span>
+              </div>
+            ))}
+            {selGoals.map((g) => (
+              <div key={`g-${g.id}`} className="cal-item">
+                <i className="cal-dot goal" style={{ width: 6, height: 6, flexShrink: 0 }} />
+                <span>Goal: {g.title}</span>
+              </div>
+            ))}
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function LeagueView({ showToast }) {
+  const [league, setLeague] = useState(null);
+
+  useEffect(() => {
+    api("/api/league")
+      .then(setLeague)
+      .catch((e) => showToast(e.message, "err"));
+  }, [showToast]);
+
+  if (!league) {
+    return <div className="card empty-state">Loading weekly league…</div>;
+  }
+
+  const pct = Math.min(
+    100,
+    Math.round(((league.my_xp - league.tier.min) / Math.max(1, league.tier.max - league.tier.min)) * 100)
+  );
+
+  return (
+    <div className="grid-main">
+      <div className="stack">
+        <section className="card">
+          <div className="card-head">
+            <h3 className="card-title">
+              <Trophy size={16} /> {league.tier.name} League Standings
+            </h3>
+            <small>Resets in {league.days_left} {league.days_left === 1 ? "day" : "days"}</small>
+          </div>
+
+          {league.entries.map((entry, idx) => (
+            <motion.div
+              key={entry.ref}
+              layout
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: idx * 0.03 }}
+              className={`leader-row${entry.is_me ? " me" : ""}`}
+            >
+              <div className={`rank-num${entry.rank <= 3 ? " top" : ""}`}>{entry.rank}</div>
+              <div className="avatar">{initials(entry.name)}</div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <strong style={{ display: "block", fontSize: "0.92rem" }}>
+                  {entry.name} {entry.is_me ? "(You)" : ""}
+                  {entry.is_bot && <span className="bot-badge">BOT</span>}
+                </strong>
+                <small style={{ display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                  {entry.tagline}
+                </small>
+              </div>
+              <div className="leader-stats">
+                <span className="stat-chip">{entry.xp} XP</span>
+                <span className="stat-chip">
+                  <Flame size={12} className={entry.streak > 0 ? "streak-flame active" : "streak-flame"} /> {entry.streak}d
+                </span>
+                {entry.zone === "promote" && <span className="zone-pill promote">↑ Top 3</span>}
+                {entry.zone === "demote" && <span className="zone-pill demote">↓ Drop zone</span>}
+              </div>
+            </motion.div>
+          ))}
+        </section>
+      </div>
+
+      <div className="stack">
+        <section className="league-hero">
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
+            <strong style={{ fontSize: "1.2rem" }}>{league.tier.name} Tier</strong>
+            <span className="stat-chip" style={{ background: "rgba(255,255,255,0.14)", border: 0, color: "#fff" }}>
+              {league.my_xp} XP
+            </span>
+          </div>
+          <small style={{ display: "block", marginTop: "0.3rem" }}>
+            {Math.max(0, league.tier.max - league.my_xp)} XP to reach the next tier milestone
+          </small>
+          <div className="bar-track" style={{ background: "rgba(255,255,255,0.16)" }}>
+            <motion.div
+              className="bar-fill"
+              initial={{ width: 0 }}
+              animate={{ width: `${pct}%` }}
+              transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+            />
+          </div>
+          <div className="tier-strip">
+            {league.tiers.map((t) => (
+              <span key={t.name} className={`tier-chip${t.name === league.tier.name ? " active" : ""}`}>
+                {t.name}
+              </span>
+            ))}
+          </div>
+        </section>
+
+        <section className="card">
+          <h3 className="card-title" style={{ marginBottom: "0.5rem" }}>How to earn XP</h3>
+          <div className="xp-rule">
+            <span>Complete a task (last 7 days)</span>
+            <span className="xp-val">+15 XP</span>
+          </div>
+          <div className="xp-rule">
+            <span>Active streak day</span>
+            <span className="xp-val">+10 XP</span>
+          </div>
+          <div className="xp-rule">
+            <span>Finish a goal</span>
+            <span className="xp-val">+20 XP</span>
+          </div>
+          <div className="xp-rule">
+            <span>Daily goal check-in</span>
+            <span className="xp-val">+5 XP</span>
           </div>
         </section>
       </div>

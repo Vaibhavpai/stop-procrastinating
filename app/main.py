@@ -1,9 +1,10 @@
 import asyncio
 import json
+import logging
 from contextlib import asynccontextmanager, suppress
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 
 from app import calls, db, handler, scheduler, web
 from app.config import env
@@ -18,7 +19,20 @@ async def lifespan(app):
         await job
 
 
-app = FastAPI(title="Stop Procrastinating", lifespan=lifespan)
+app = FastAPI(title="Lock In", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def guardrails(request: Request, call_next):
+    try:
+        response = await call_next(request)
+    except Exception:
+        logging.exception("unhandled request error")
+        response = JSONResponse({"detail": "Internal server error."}, status_code=500)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    return response
 
 
 app.include_router(web.router)
