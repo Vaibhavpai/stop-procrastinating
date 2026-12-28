@@ -11,6 +11,7 @@ import {
   Clock,
   Copy,
   Flame,
+  Globe,
   LayoutDashboard,
   ListTodo,
   Menu,
@@ -320,6 +321,36 @@ export default function App() {
                 <p>{meta.sub}</p>
               </div>
               <div className="header-actions">
+                <label className="lang-picker" title="Switch language (15 Indian languages)">
+                  <Globe size={14} />
+                  <select
+                    aria-label="Language"
+                    value={data.profile?.lang || "en-IN"}
+                    onChange={async (e) => {
+                      const nextLang = e.target.value;
+                      const chosen = (data.languages || []).find((l) => l.code === nextLang);
+                      try {
+                        await api("/api/profile", "PUT", {
+                          name: data.profile.name || "",
+                          about: data.profile.about || "",
+                          wake: Number(data.profile.wake ?? 8),
+                          sleep: Number(data.profile.sleep ?? 22),
+                          lang: nextLang,
+                        });
+                        await refresh();
+                        showToast(`Language set to ${chosen ? `${chosen.name} (${chosen.native})` : nextLang}`, "ok");
+                      } catch (err) {
+                        showToast(err.message, "err");
+                      }
+                    }}
+                  >
+                    {(data.languages || [{ code: "en-IN", name: "English", native: "English (India)" }]).map((l) => (
+                      <option key={l.code} value={l.code}>
+                        {l.name} ({l.native})
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 {notifPerm !== "granted" && notifPerm !== "unsupported" && (
                   <button type="button" className="btn sun sm" onClick={enableNotifications}>
                     <Bell size={15} /> Enable alerts
@@ -2478,11 +2509,6 @@ function CalendarView({ tasks, goals, profile, refresh, showToast }) {
                 <small style={{ display: "block" }}>Click any date to open its 24-hour planner</small>
               </div>
               <div className="header-actions">
-                {notifPerm !== "granted" && notifPerm !== "unsupported" && (
-                  <button type="button" className="btn sun sm" onClick={enableNotifications}>
-                    <Bell size={15} /> Enable alerts
-                  </button>
-                )}
                 <button
                   type="button"
                   className="btn ghost sm"

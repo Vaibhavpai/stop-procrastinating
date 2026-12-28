@@ -2892,3 +2892,37 @@ textarea:focus {
   background: var(--nb-coral) !important;
   color: var(--nb-ink) !important;
 }
+
+/* Quick Header Language Switcher */
+.lang-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0 !important;
+  padding: 0 0.55rem 0 0.65rem;
+  height: 2.05rem;
+  border: 2px solid #141414;
+  border-radius: 0.6rem;
+  background: #ffffff;
+  color: #141414;
+  box-shadow: 2px 2px 0 #141414;
+  cursor: pointer;
+}
+
+.lang-picker:hover {
+  background: #fff3b0;
+}
+
+.lang-picker select {
+  margin: 0 !important;
+  padding: 0.15rem 0.15rem 0.15rem 0 !important;
+  width: auto !important;
+  max-width: 10.5rem;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: 0.8rem !important;
+  font-weight: 700 !important;
+  color: #141414 !important;
+  cursor: pointer;
+}
