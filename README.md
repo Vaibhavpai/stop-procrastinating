@@ -1,6 +1,6 @@
 # Lock In
 
-A multilingual **WhatsApp + Web** accountability agent that turns everyday tasks into a 2-minute first step, tracks your goals and streaks, and keeps you moving with smart nudges, friends, and weekly leagues.
+A multilingual **WhatsApp + Web** accountability agent that turns everyday tasks into a 2-minute first step, helps you focus with smart sessions and an on-device vision monitor, tracks goals/streaks, and keeps you moving with friends, weekly leagues, and background Web Push reminders.
 
 Built for the **Sarvam Year-End Hackathon 2026** (*Stop Procrastinating* track).
 
@@ -9,24 +9,41 @@ Built for the **Sarvam Year-End Hackathon 2026** (*Stop Procrastinating* track).
 ## What's Built
 
 ### WhatsApp Voice & Text Agent
-- **Multilingual voice & text** in Indian languages (including code-mixed Hinglish/Marathi) using Sarvam `saaras:v4` (STT) and `bulbul:v4-flash` (TTS)
+- **15 major Indian languages** (including code-mixed speech) using Sarvam `saaras:v4` (STT), `bulbul:v4-flash` (TTS), `mayura:v1` (Translation), and `sarvam-105b` (LLM)
 - **LangGraph agent (`sarvam-105b`)** with tool calling: `add_task`, `list_tasks`, `complete_task`, `reschedule_task`, `shrink_task`, `calendar_link`, `save_note`, `search_notes`, `draft_message`
-- **Bill / notice photo & PDF parsing** via Sarvam Document AI → turns uploads into dated tasks (treated as untrusted data with restricted tools)
-- **Draft & approve:** drafts WhatsApp/email messages and waits for an explicit `yes` / `no` before returning a clickable `wa.me` / `mailto:` link
+- **Smart reminders vs. tasks:** simple reminders confirm the exact time and fire crisp `Reminder: <title>` nudges (15s scheduler loop); bigger/avoided tasks break down into 3 concrete steps
+- **Bill / notice photo & PDF parsing** via Sarvam Document AI → turns uploads into dated tasks (isolated with `UNTRUSTED_TOOLS`)
+- **Draft & approve:** drafts WhatsApp/email messages and waits for explicit `yes` / `no` before returning a clickable `wa.me` / `mailto:` link
 - **RAG memory** over notes, uploaded documents, and task history using `embeddinggemma-2` + Supabase `pgvector`
-- **Anti-procrastination loop:** excuse handling (shrinks to a 2-min step instead of lecturing), skip-hour detection, morning plans with **daily motivational quotes**, and quiet hours per user profile
+- **Anti-procrastination loop:** excuse handling (shrinks to a 2-min step), skip-hour detection, morning plans with **ZenQuotes daily motivational quotes**, and per-user quiet hours
 - **Extras:** 10-minute focus sprints (`start`/`focus`), weekly recap (`recap`), opt-in accountability buddy (`buddy` / `accept <code>` / `stop buddy`), and opt-in Twilio nudge calls (`call me on` / `call me off`, press `1` to start or `2` to snooze)
 
 ### Standalone Web App (`Lock In` React Dashboard)
-Served directly by FastAPI at `/dashboard#<signed-token>` (built with **React + Vite + Framer Motion + Lucide Icons**, no separate Node server required in production):
-- **Overview:** Focus Hero ("do only this now"), live 10-minute sprint timer, KPI cards with **animated fire streak**, **Daily motivation** quote card, 7-day momentum chart, skip-hour insight, quick shortcuts, and interactive **Mini Calendar** (task due dates & goal targets)
-- **Tasks:** Quick add (+ *Break it down with AI* shortcut), Scheduled/Unscheduled filters, expandable step cards, inline 2-minute Shrink, Reschedule, Google Calendar link, and Mark Done
-- **Goals:** **Daily / Short-term / Long-term** goals with preset/custom durations, target dates, progress bars, check-ins, and completion tracking
-- **Weekly League:** Bronze → Silver → Gold → Platinum → Diamond tiers, real weekly XP scoring, **9 competitive bots** + real friends, and Top 3 promotion / drop zones
-- **Friends & Streaks:** Shareable `SP-XXXXXX` friend codes, bidirectional add/remove, and privacy-safe streak leaderboard (never exposes tasks, notes, or chat history)
-- **Assistant:** Full LangGraph chat directly from the web, bill/PDF upload, quick prompt chips, and inline draft approval
+Served directly by FastAPI at `/dashboard#<signed-token>` (built with **React 19 + Vite 6 + Framer Motion + Lucide Icons** in a crisp **Neo-Brutalist Yellow + Blue + Soft Coral** theme with custom Lock In logo & favicon):
+- **Overview:** Animated Focus Hero (smooth slide/fade swap on **Mark done**), live sprint card, KPI cards with **animated fire streak**, **Daily motivation** quote card (ZenQuotes API), spring-animated **Weekly Momentum** chart with numeric counts, smoothly collapsing **Up next** queue, and skip-hour insight
+- **Focus Session:**
+  - Daily motivational quote banner on top
+  - **Quick Start** timers (`10m`, `25m`, `45m`, `60m`)
+  - **Smart AI setup (`POST /api/focus/analyze`):** asks for a **YouTube link** *only* for YouTube (embeds player inline) or a **PDF** *only* for books/notes (opens inline PDF reader + Sarvam Document AI summary)
+  - **On-Device Vision Focus Monitor (`MediaPipe Face Landmarker`):** 100% private in-browser head-pose (3D landmarks) + eye-gaze blendshapes, auto-calibration, live `Yaw` / `Pitch` / `Eye gaze %`, 2.5s debounce, urgent wake-up chime, and bold full-screen shaking alert modal (auto-dismisses when you look back!)
+- **Tasks:** Quick add (+ *Break it down with AI*), Scheduled/Unscheduled filters, expandable step cards, inline 2-minute Shrink, Reschedule, Google Calendar link, and Mark Done
+- **Calendar & 24-Hour Planner:** Dedicated month grid with task & goal pills; click **any day** to expand into an interactive **24-hour (`12 AM` – `11 PM`) hour-by-hour planner** (highlights active vs. quiet hours and lets you schedule tasks right into any hour slot)
+- **Goals:** **Daily / Short-term / Long-term** goals with preset/custom durations, target dates, animated progress bars, check-ins, and completion tracking
+- **Weekly League:** Bronze → Silver → Gold → Platinum → Diamond tiers, real weekly XP scoring, **9 competitive bots** + real friends, Top 3 promotion / drop zones
+- **Friends & Streaks:** Shareable `SP-XXXXXX` friend codes, bidirectional add/remove, and privacy-safe streak leaderboard
+- **Assistant:** Direct LangGraph chat, **live mic recording (STT via `saaras:v4`)**, **Listen playback (TTS via `bulbul:v4-flash`)**, bill/PDF upload, quick prompt chips, and inline draft approval
 - **Memory:** Save and semantically search notes in Supabase `pgvector`
-- **Profile & Settings:** Profile summary card with inline edit/confirmation, wake/sleep quiet hours, accountability buddy management, Twilio calls toggle, and `Delete my data`
+- **Profile & Settings:** Profile summary card with inline edit confirmation, wake/sleep quiet hours, **15-language picker** (also available in the **top header** on every tab!), accountability buddy, Twilio calls toggle, **Desktop Notifications + Sound + Background Web Push** test/controls, and `Delete my data`
+
+### Full 15 Indian Languages (UI + Voice + Agent)
+Selecting a language in the **top header dropdown** translates the UI via **Sarvam Mayura (`mayura:v1`) `/translate`**, cached in memory on the server and in `localStorage` in the browser:
+`en-IN` English · `hi-IN` Hindi (हिन्दी) · `bn-IN` Bengali (বাংলা) · `mr-IN` Marathi (मराठी) · `te-IN` Telugu (తెలుగు) · `ta-IN` Tamil (தமிழ்) · `gu-IN` Gujarati (ગુજરાતી) · `ur-IN` Urdu (اردو) · `kn-IN` Kannada (ಕನ್ನಡ) · `od-IN` Odia (ଓଡ଼ିଆ) · `ml-IN` Malayalam (മലയാളം) · `pa-IN` Punjabi (ਪੰਜਾਬੀ) · `as-IN` Assamese (অসমীয়া) · `kok-IN` Konkani (कोंकणी) · `sa-IN` Sanskrit (संस्कृतम्)
+
+### Background Web Push Notifications
+Works **even when the browser tab is completely closed** on HTTPS:
+- Service Worker served at `/sw.js` with `Service-Worker-Allowed: /` and custom Lock In logo icon
+- Encrypted payloads delivered via `pywebpush` + VAPID keys (`app/push.py`)
+- Triggered automatically by `app/scheduler.py` alongside WhatsApp reminders, plus synthesized Web Audio chimes when the tab is open
 
 ---
 
@@ -36,17 +53,20 @@ Served directly by FastAPI at `/dashboard#<signed-token>` (built with **React + 
 flowchart LR
   U[User] <--> W[WhatsApp Cloud API]
   U <--> R[React Dashboard /dashboard]
+  R -. On-device webcam .-> M[MediaPipe Face Landmarker]
   W <--> A[FastAPI + Guardrails]
   R <--> A
-  A --> S[Saaras STT / Document AI]
+  A --> S[Saaras STT / Mayura Translate / Document AI]
   S --> G[LangGraph Agent<br/>Sarvam 105B]
   G <--> D[(Supabase Postgres + pgvector)]
   G --> T[Tools: tasks, calendar, RAG, drafts]
   G --> B[Bulbul TTS]
   B --> W
-  C[Scheduler] --> G
+  B --> R
+  C[Scheduler 15s loop] --> W
+  C --> WP[Web Push / VAPID]
   C --> P[Nudge Calls: Twilio]
-  C --> Q[Daily Quotes]
+  C --> Q[ZenQuotes Daily Quote]
 ```
 
 ---
@@ -57,12 +77,14 @@ flowchart LR
 |---|---|
 | Backend API | Python 3.11+, FastAPI, Uvicorn |
 | Agent | LangGraph + `sarvam-105b` |
-| Speech | `saaras:v4` (STT), `bulbul:v4-flash` (TTS) |
+| Speech & Translate | `saaras:v4` (STT), `bulbul:v4-flash` (TTS), `mayura:v1` (Translate) |
 | Documents | Sarvam Document AI (`/doc-ai/v1/job/parse`) |
 | Embeddings & RAG | `embeddinggemma-2` + Postgres `pgvector` (Supabase) |
 | Database | PostgreSQL (`psycopg` with pooled connections + `statement_timeout`) |
 | Frontend | React 19, Vite 6, Framer Motion, Lucide Icons |
-| Scheduler | Built-in async background loop (run **1 replica only**) |
+| Vision Monitor | `@mediapipe/tasks-vision` (Face Landmarker, 100% on-device) |
+| Push Notifications | Web Push (`pywebpush` + VAPID) + Service Worker + Web Audio API |
+| Quotes | ZenQuotes API (`https://zenquotes.io/api/today`, daily cache + fallback) |
 | Voice Calls (stretch) | Twilio Programmable Voice + HMAC-SHA1 webhook verification |
 | Deploy | Docker (`Dockerfile` serves both API and compiled React bundle) |
 
@@ -72,17 +94,20 @@ flowchart LR
 
 ```text
 app/
-  main.py            # FastAPI app, scheduler lifespan, security middleware, /health, /webhook
-  web.py             # Dashboard API, signed auth, goals, friends, league, rate limits
+  main.py            # FastAPI app, scheduler lifespan, security middleware, /health, /webhook, /favicon.ico
+  web.py             # Dashboard API, signed auth, focus, goals, friends, league, voice, i18n, push, rate limits
   db.py              # Pooled Postgres + pgvector client & auto-migrations
   handler.py         # WhatsApp message router, commands, Document AI, draft approval
-  scheduler.py       # Morning plan (+ quotes), due nudges, sprints, recaps, buddy & calls
+  scheduler.py       # 15s loop: morning plan (+ quotes), reminders, sprints, recaps, buddy, push & calls
   extras.py          # Focus sprints, weekly recap, accountability buddy
   calls.py           # Opt-in Twilio outbound nudge calls & keypress webhook
-  quotes.py          # Daily motivational quotes
+  push.py            # Web Push sender (pywebpush + VAPID)
+  quotes.py          # ZenQuotes daily quote fetcher with daily cache & fallback
+  languages.py       # 15 Indian languages configuration
+  i18n.py            # Sarvam Mayura UI translation with caching
   config.py          # Environment loader
   agent/
-    graph.py         # LangGraph StateGraph loop + profile/skip-hour prompt injection
+    graph.py         # LangGraph StateGraph loop + profile/language/skip-hour injection
     tools.py         # Tool schemas, async handlers, UNTRUSTED_TOOLS gate
   rag/
     store.py         # Chunking, embeddings, cosine similarity search
@@ -91,11 +116,17 @@ app/
     whatsapp.py      # Graph API sender, media download, webhook HMAC check
   static/
     app/             # Compiled React production bundle (served at /dashboard)
+    sw.js            # Service Worker for background Web Push
+    logo.png         # Lock In logo & favicon
     dashboard.html   # Legacy single-file fallback
 frontend/
-  src/App.jsx        # Sidebar React UI (Overview, Tasks, Goals, League, Friends, Chat, Memory, Profile)
-  src/api.js         # API client & IST date helpers
-  src/index.css      # Light/dark design system, animations, responsive layout
+  public/logo.png    # Public logo asset copied into dist
+  src/App.jsx        # Sidebar React UI (Overview, Focus, Tasks, Calendar, Goals, League, Friends, Chat, Memory, Profile)
+  src/FocusMonitor.jsx # On-device MediaPipe head-pose + eye-gaze distraction monitor
+  src/notify.js      # Browser Notification API, Web Audio chime, Web Push subscription
+  src/i18n.js        # Frontend locale loader & localStorage cache
+  src/api.js         # API client & IST helpers
+  src/index.css      # Neo-Brutalist Yellow + Blue + Soft Coral design system & animations
   vite.config.js     # Builds directly into ../app/static/app
 scripts/
   smoke_sarvam.py    # Live smoke test for chat, TTS, STT, embeddings, and optional Document AI
@@ -106,13 +137,13 @@ tests/               # Unit & integration tests (uses TEST_DATABASE_URL, never r
 
 ## Security & Guardrails
 - **Webhook verification:** Meta HMAC-SHA256 (`x-hub-signature-256`) and Twilio HMAC-SHA1 (`x-twilio-signature`)
-- **Signed dashboard auth:** Expiring HMAC-SHA256 Bearer tokens passed in URL `#hash` (never in query strings/logs); fails closed if `DASHBOARD_SECRET` is unset
+- **Signed dashboard auth:** Expiring HMAC-SHA256 Bearer tokens passed in URL `#hash` (fails closed if `DASHBOARD_SECRET` is unset)
+- **Privacy-first vision:** MediaPipe Face Landmarker runs 100% locally in the browser; webcam video never leaves your device
 - **Untrusted content isolation:** Forwarded messages and uploaded bills/PDFs run with `UNTRUSTED_TOOLS = {"add_task", "list_tasks"}` only
-- **Rate limiting:** Per-user sliding-window limits on `chat`, `upload`, `notes`, `friends/add`, `tasks`, and `goals`
-- **Upload validation:** MIME whitelist + magic-byte checks (JPEG, PNG, PDF) + 15 MB size limit
-- **Input & quota limits:** Control-char stripping, ISO 8601 `due` validation, open task/goal caps per user
+- **Rate limiting:** Per-user sliding-window limits on `chat`, `voice`, `tts`, `upload`, `notes`, `focus`, `friends/add`, `tasks`, `goals`, and `push/test`
+- **Upload validation:** MIME whitelist + magic-byte checks (JPEG, PNG, PDF) + size caps
 - **Security headers & safe errors:** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and generic JSON `500` responses
-- **User data isolation:** Every table is scoped by `"user"`, and `delete my data` wipes all records across all tables
+- **User data isolation:** Every table is scoped by `"user"`, and `delete my data` wipes all records across all tables (including `push_subs`, `goals`, `friends`, and `friend_codes`)
 
 ---
 
@@ -132,6 +163,9 @@ Copy `.env.example` to `.env` and fill in:
 | `DOC_LANGUAGE` | Document AI language code (default `en-IN`) |
 | `PUBLIC_URL` | Public HTTPS base URL (e.g. ngrok or deployed host) |
 | `DASHBOARD_SECRET` | Strong random secret (`python -c "import secrets; print(secrets.token_hex(32))"`) |
+| `VAPID_PUBLIC_KEY` | *(Optional)* VAPID public key for background Web Push |
+| `VAPID_PRIVATE_KEY` | *(Optional)* VAPID private key for background Web Push |
+| `VAPID_SUBJECT` | *(Optional)* Contact URI for VAPID claims (e.g. `mailto:admin@lockin.app`) |
 | `TWILIO_ACCOUNT_SID` | *(Optional)* Twilio Account SID for nudge calls |
 | `TWILIO_AUTH_TOKEN` | *(Optional)* Twilio Auth Token |
 | `TWILIO_FROM` | *(Optional)* Twilio phone number (e.g. `+1XXXXXXXXXX`) |
@@ -153,7 +187,7 @@ pip install -r requirements.txt
 uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-### 3. Expose HTTPS for WhatsApp webhooks (local dev)
+### 3. Expose HTTPS for WhatsApp webhooks & Web Push (local dev)
 ```powershell
 ngrok http 8000
 ```
@@ -189,7 +223,7 @@ python -m scripts.smoke_sarvam path\to\bill.pdf # includes Document AI
 | `accept <code>` | Pairs you as a friend's accountability buddy |
 | `stop buddy` | Removes the buddy link |
 | `call me on` / `call me off` | Enables or disables opt-in Twilio nudge calls |
-| `delete my data` | Deletes all your tasks, goals, notes, history, drafts, profile, and links |
+| `delete my data` | Deletes all your tasks, goals, notes, history, drafts, profile, push subs, and links |
 
 ---
 
@@ -197,8 +231,8 @@ python -m scripts.smoke_sarvam path\to\bill.pdf # includes Document AI
 
 The included [Dockerfile](Dockerfile) serves both the FastAPI API and the compiled React frontend on a single container (no Node runtime required in production).
 
-1. Use an **always-on** host (e.g., Railway, Fly.io, or a VPS) so scheduled nudges and morning plans don't sleep.
+1. Use an **always-on** host (e.g., Railway, Fly.io, or a VPS) so scheduled reminders and morning plans don't sleep.
 2. Keep **Replicas = 1** so the built-in scheduler doesn't send duplicate nudges.
-3. Set all environment variables (including `PUBLIC_URL=https://<your-host>`).
+3. Set all environment variables (including `PUBLIC_URL=https://<your-host>` and `VAPID_*` keys).
 4. Point the Meta WhatsApp webhook to `https://<your-host>/webhook` and subscribe to `messages`.
 5. For lowest latency, place your server in the same cloud region as your Supabase/Postgres instance.
