@@ -262,7 +262,7 @@ export default function App() {
         <aside className={`sidebar${navOpen ? " open" : ""}`} aria-label="Sidebar navigation">
           <div className="brand-row">
             <div className="brand-mark" aria-hidden="true">
-              <Zap size={17} strokeWidth={2.6} />
+              <img src="/dashboard/logo.png" alt="" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
             </div>
             <div>
               <div className="brand-name">Lock In</div>

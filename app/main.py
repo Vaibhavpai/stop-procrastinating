@@ -3,8 +3,9 @@ import json
 import logging
 from contextlib import asynccontextmanager, suppress
 
+from pathlib import Path
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 
 from app import calls, db, handler, scheduler, web
 from app.config import env
@@ -46,6 +47,9 @@ def root():
 
 @app.get("/favicon.ico")
 def favicon():
+    logo = Path(__file__).parent / "static" / "logo.png"
+    if logo.is_file():
+        return FileResponse(logo, media_type="image/png")
     return Response(status_code=204)
 
 

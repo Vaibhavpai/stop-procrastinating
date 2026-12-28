@@ -10,6 +10,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
+      icon: "/dashboard/logo.png",
+      badge: "/dashboard/logo.png",
       requireInteraction: true,
       vibrate: [180, 80, 180],
       tag: payload.tag || "lockin-reminder",

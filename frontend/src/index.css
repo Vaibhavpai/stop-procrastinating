@@ -2468,11 +2468,15 @@ h1, h2, h3, .brand-name, .kpi-val, .timer, .hero h2, .page-header h1 {
 }
 
 .brand-mark {
-  background: var(--nb-yellow) !important;
+  background: #ffffff !important;
   color: var(--nb-ink) !important;
   border: var(--nb-border) !important;
-  border-radius: 0.55rem !important;
+  border-radius: 0.65rem !important;
   box-shadow: var(--nb-shadow-sm) !important;
+  width: 2.55rem !important;
+  height: 2.55rem !important;
+  padding: 2px !important;
+  overflow: hidden !important;
 }
 
 .brand-name {

@@ -215,6 +215,14 @@ def asset(filename: str):
     return FileResponse(target)
 
 
+@router.get("/dashboard/logo.png")
+def logo():
+    target = STATIC_DIR / "logo.png"
+    if not target.is_file():
+        raise HTTPException(404)
+    return FileResponse(target, media_type="image/png")
+
+
 @router.get("/sw.js")
 def service_worker():
     sw_path = STATIC_DIR / "sw.js"
