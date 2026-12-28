@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS plans("user" TEXT, day TEXT, PRIMARY KEY("user", day)
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS completed TIMESTAMPTZ;
 CREATE TABLE IF NOT EXISTS profiles("user" TEXT PRIMARY KEY, name TEXT DEFAULT '',
   about TEXT DEFAULT '', wake INT DEFAULT 8, sleep INT DEFAULT 22);
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS lang TEXT DEFAULT 'en-IN';
 ALTER TABLE events ADD COLUMN IF NOT EXISTS created TIMESTAMPTZ DEFAULT now();
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS buddy_told TEXT;
 CREATE TABLE IF NOT EXISTS sprints("user" TEXT PRIMARY KEY, ends TIMESTAMPTZ);
@@ -235,14 +236,18 @@ def last_user_text(user):
 
 
 def get_profile(user):
-    rows = query('SELECT name,about,wake,sleep FROM profiles WHERE "user"=%s', (user,))
-    return rows[0] if rows else {"name": "", "about": "", "wake": 8, "sleep": 22}
+    rows = query('SELECT name,about,wake,sleep,lang FROM profiles WHERE "user"=%s', (user,))
+    if rows:
+        return {**rows[0], "lang": rows[0].get("lang") or "en-IN"}
+    return {"name": "", "about": "", "wake": 8, "sleep": 22, "lang": "en-IN"}
 
 
-def save_profile(user, name, about, wake, sleep):
-    query('INSERT INTO profiles VALUES (%s,%s,%s,%s,%s) ON CONFLICT ("user") DO UPDATE SET '
-          'name=EXCLUDED.name, about=EXCLUDED.about, wake=EXCLUDED.wake, sleep=EXCLUDED.sleep',
-          (user, name, about, wake, sleep))
+def save_profile(user, name, about, wake, sleep, lang="en-IN"):
+    query('INSERT INTO profiles("user",name,about,wake,sleep,lang) VALUES (%s,%s,%s,%s,%s,%s) '
+          'ON CONFLICT ("user") DO UPDATE SET '
+          'name=EXCLUDED.name, about=EXCLUDED.about, wake=EXCLUDED.wake, '
+          'sleep=EXCLUDED.sleep, lang=EXCLUDED.lang',
+          (user, name, about, wake, sleep, lang or "en-IN"))
 
 
 def done_days(user):

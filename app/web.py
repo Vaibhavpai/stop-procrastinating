@@ -12,10 +12,10 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field, model_validator
 
-from app import calls, db, extras, handler, quotes
+from app import calls, db, extras, handler, languages, quotes
 from app.agent import graph, tools
 from app.config import env
 from app.rag import store
@@ -104,11 +104,13 @@ class Profile(BaseModel):
     about: str = Field("", max_length=500)
     wake: int = Field(ge=0, le=23)
     sleep: int = Field(ge=1, le=24)
+    lang: str = Field("en-IN", max_length=16)
 
     @model_validator(mode="after")
     def order(self):
         if self.sleep <= self.wake:
             raise ValueError("sleep must be after wake")
+        self.lang = languages.normalize_lang(self.lang)
         return self
 
 
@@ -154,6 +156,11 @@ class GoalCreate(BaseModel):
 
 class GoalCheckIn(BaseModel):
     delta: int = Field(default=1, ge=-30, le=30)
+
+
+class SpeakIn(BaseModel):
+    text: str = Field(min_length=1, max_length=1500)
+    language: str = Field("en-IN", max_length=16)
 
 
 class FriendAdd(BaseModel):
@@ -238,6 +245,7 @@ def me(user: str = Depends(current_user)):
         "skip_hour": db.skip_hour(user),
         "friend_count": len(db.list_friends(user)),
         "quote": quotes.daily_quote(today),
+        "languages": languages.LANGUAGES,
     }
 
 
@@ -592,3 +600,59 @@ def get_league(user: str = Depends(current_user)):
         "days_left": days_left,
         "entries": entries,
     }
+
+
+ALLOWED_AUDIO_MIMES = {
+    "audio/webm": "webm",
+    "audio/ogg": "ogg",
+    "audio/mp4": "mp4",
+    "audio/mpeg": "mp3",
+    "audio/wav": "wav",
+    "audio/x-wav": "wav",
+}
+
+
+@router.post("/api/voice/chat")
+async def voice_chat(file: UploadFile = File(...), user: str = Depends(current_user)):
+    _rate_limit(user, "voice", 15)
+    raw_mime = (file.content_type or "").split(";")[0].strip().lower()
+    if raw_mime not in ALLOWED_AUDIO_MIMES:
+        raise HTTPException(400, detail="Unsupported audio format.")
+    data = await file.read()
+    if not data:
+        raise HTTPException(400, detail="Empty audio recording.")
+    if len(data) > 10 * 1024 * 1024:
+        raise HTTPException(400, detail="Audio must be under 10 MB.")
+    ext = ALLOWED_AUDIO_MIMES[raw_mime]
+    text, detected = await sarvam.transcribe(data, f"voice.{ext}", raw_mime)
+    language = detected or "hi-IN"
+    text = _clean_text(text)
+    if not text:
+        raise HTTPException(422, detail="Could not hear any speech. Try again.")
+    async with handler.locks[user]:
+        db.touch(user)
+        db.query('UPDATE contacts SET lang=%s WHERE "user"=%s', (language, user))
+        if reply := handler.command(user, text):
+            db.add_history(user, "user", text)
+            db.add_history(user, "assistant", reply)
+            return {"transcript": text, "language": language, "reply": reply, "draft": db.get_draft(user)}
+        before = db.get_draft(user)
+        reply = (await graph.run(user, text)).strip()
+        draft = db.get_draft(user)
+        return {
+            "transcript": text,
+            "language": language,
+            "reply": reply,
+            "draft": draft if draft and draft != before else db.get_draft(user),
+        }
+
+
+@router.post("/api/voice/speak")
+async def voice_speak(body: SpeakIn, user: str = Depends(current_user)):
+    _rate_limit(user, "tts", 25)
+    text = _clean_text(body.text)
+    if not text:
+        raise HTTPException(422, detail="Nothing to speak.")
+    lang = body.language if re.fullmatch(r"[a-z]{2,3}-[A-Z]{2}", body.language) else db.get_profile(user).get("lang", "en-IN")
+    audio = await sarvam.speak(text, lang)
+    return Response(audio, media_type="audio/mpeg")

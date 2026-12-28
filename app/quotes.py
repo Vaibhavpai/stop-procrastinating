@@ -1,7 +1,6 @@
 """Daily motivational quote (ZenQuotes API, cached per day, local fallback)."""
 import logging
 import threading
-
 import httpx
 
 QUOTES = [
@@ -22,7 +21,6 @@ QUOTES = [
 _cache: dict[str, str] = {}
 _lock = threading.Lock()
 
-
 def _fetch_zenquote() -> str | None:
     try:
         r = httpx.get("https://zenquotes.io/api/today", timeout=3.0)
@@ -35,8 +33,7 @@ def _fetch_zenquote() -> str | None:
     except Exception:
         logging.warning("zenquotes fetch failed; using local quote fallback")
     return None
-
-
+    
 def daily_quote(day) -> str:
     key = day.isoformat()
     if key in _cache:

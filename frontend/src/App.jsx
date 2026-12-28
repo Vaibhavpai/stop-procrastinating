@@ -14,6 +14,7 @@ import {
   ListTodo,
   Menu,
   MessageSquare,
+  Mic,
   Paperclip,
   Phone,
   Plus,
@@ -21,6 +22,7 @@ import {
   Send,
   Settings,
   Sparkles,
+  Square,
   StickyNote,
   Target,
   Timer,
@@ -28,6 +30,7 @@ import {
   Trophy,
   UserPlus,
   Users,
+  Volume2,
   X,
   Zap,
 } from "lucide-react";
@@ -299,6 +302,7 @@ export default function App() {
                 {tab === "chat" && (
                   <ChatView
                     draft={data.draft}
+                    defaultLang={data.profile?.lang || "en-IN"}
                     refresh={refresh}
                     showToast={showToast}
                     queuedPrompt={queuedPrompt}
@@ -855,11 +859,121 @@ function TasksView({ tasks, refresh, showToast, onBreakDown }) {
   );
 }
 
-function ChatView({ draft, refresh, showToast, queuedPrompt, clearQueuedPrompt }) {
+function ChatView({ draft, defaultLang = "en-IN", refresh, showToast, queuedPrompt, clearQueuedPrompt }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [playingIdx, setPlayingIdx] = useState(null);
   const logRef = useRef(null);
+  const recorderRef = useRef(null);
+  const chunksRef = useRef([]);
+  const audioRef = useRef(null);
+
+  const stopAudio = useCallback(() => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
+    setPlayingIdx(null);
+  }, []);
+
+  useEffect(() => () => stopAudio(), [stopAudio]);
+
+  const playTTS = useCallback(
+    async (text, language, idx) => {
+      if (playingIdx === idx) {
+        stopAudio();
+        return;
+      }
+      stopAudio();
+      setPlayingIdx(idx);
+      try {
+        const res = await fetch("/api/voice/speak", {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer " + window.location.hash.slice(1),
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ text: text.slice(0, 1400), language: language || defaultLang }),
+        });
+        if (!res.ok) throw new Error("Voice synthesis failed.");
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio(url);
+        audioRef.current = audio;
+        audio.onended = () => {
+          URL.revokeObjectURL(url);
+          setPlayingIdx(null);
+        };
+        audio.onerror = () => {
+          URL.revokeObjectURL(url);
+          setPlayingIdx(null);
+        };
+        await audio.play();
+      } catch (e) {
+        setPlayingIdx(null);
+        showToast(e.message, "err");
+      }
+    },
+    [playingIdx, showToast, stopAudio]
+  );
+
+  async function toggleMic() {
+    if (recording && recorderRef.current) {
+      recorderRef.current.stop();
+      setRecording(false);
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      showToast("Microphone recording isn't supported in this browser.", "err");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mime = MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "audio/mp4";
+      const rec = new MediaRecorder(stream, { mimeType: mime });
+      chunksRef.current = [];
+      rec.ondataavailable = (ev) => {
+        if (ev.data.size > 0) chunksRef.current.push(ev.data);
+      };
+      rec.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(chunksRef.current, { type: mime });
+        if (blob.size < 200) {
+          showToast("Recording too short — try again.", "err");
+          return;
+        }
+        setBusy(true);
+        const fd = new FormData();
+        fd.append("file", blob, mime === "audio/webm" ? "voice.webm" : "voice.mp4");
+        try {
+          const r = await api("/api/voice/chat", "POST", fd, true);
+          let replyIdx = 0;
+          setMessages((m) => {
+            replyIdx = m.length + 1;
+            return [
+              ...m,
+              { role: "user", content: `🎤 ${r.transcript}` },
+              { role: "assistant", content: r.reply, language: r.language },
+            ];
+          });
+          await refresh();
+          playTTS(r.reply, r.language, replyIdx);
+        } catch (err) {
+          showToast(err.message, "err");
+        } finally {
+          setBusy(false);
+        }
+      };
+      recorderRef.current = rec;
+      rec.start();
+      setRecording(true);
+      showToast("Listening… tap stop when done");
+    } catch {
+      showToast("Microphone permission denied.", "err");
+    }
+  }
 
   useEffect(() => {
     api("/api/history")
@@ -938,7 +1052,17 @@ function ChatView({ draft, refresh, showToast, queuedPrompt, clearQueuedPrompt }
             animate={{ opacity: 1, y: 0 }}
             className={`bubble ${m.role === "user" ? "user" : "assistant"}`}
           >
-            {linkify(m.content)}
+            <div>{linkify(m.content)}</div>
+            {m.role !== "user" && (
+              <button
+                type="button"
+                className="bubble-audio-btn"
+                onClick={() => playTTS(m.content, m.language || defaultLang, i)}
+              >
+                {playingIdx === i ? <Square size={11} /> : <Volume2 size={12} />}
+                <span>{playingIdx === i ? "Stop" : "Listen"}</span>
+              </button>
+            )}
           </motion.div>
         ))}
         {busy && (
@@ -1015,6 +1139,16 @@ function ChatView({ draft, refresh, showToast, queuedPrompt, clearQueuedPrompt }
           <Paperclip size={16} />
           <input type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" onChange={onUpload} />
         </label>
+        <button
+          type="button"
+          className={`btn soft mic-btn${recording ? " recording" : ""}`}
+          title={recording ? "Stop recording" : "Speak to assistant (STT)"}
+          aria-label={recording ? "Stop recording" : "Record voice message"}
+          disabled={busy}
+          onClick={toggleMic}
+        >
+          {recording ? <Square size={15} /> : <Mic size={16} />}
+        </button>
         <input
           type="text"
           maxLength={4000}
@@ -1167,7 +1301,8 @@ function ProfileView({ data, refresh, showToast }) {
                   </strong>
                   <small>
                     Active {fmtHour(data.profile.wake)} – {fmtHour(data.profile.sleep)} IST · morning plan at{" "}
-                    {fmtHour(data.profile.wake)}
+                    {fmtHour(data.profile.wake)} ·{" "}
+                    {(data.languages || []).find((l) => l.code === (data.profile.lang || "en-IN"))?.name || "English"}
                   </small>
                 </div>
                 <button
@@ -1205,6 +1340,7 @@ function ProfileView({ data, refresh, showToast }) {
                     about: form.about,
                     wake: Number(form.wake),
                     sleep: Number(form.sleep),
+                    lang: form.lang || "en-IN",
                   });
                   await refresh();
                   setEditing(false);
@@ -1232,6 +1368,19 @@ function ProfileView({ data, refresh, showToast }) {
                   onChange={(e) => setForm({ ...form, about: e.target.value })}
                   placeholder="Final exams in May, I focus best in the morning"
                 />
+              </label>
+              <label>
+                Preferred language (15 Indian languages)
+                <select
+                  value={form.lang || "en-IN"}
+                  onChange={(e) => setForm({ ...form, lang: e.target.value })}
+                >
+                  {(data.languages || []).map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.name} — {l.native}
+                    </option>
+                  ))}
+                </select>
               </label>
               <div className="row">
                 <label>

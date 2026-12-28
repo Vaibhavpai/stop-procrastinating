@@ -29,10 +29,10 @@ async def chat(messages, tools):
     return d["choices"][0]["message"]
 
 
-async def transcribe(audio: bytes):
+async def transcribe(audio: bytes, filename: str = "voice.ogg", mime: str = "audio/ogg"):
     """Returns (text, language_code). The REST endpoint is for short clips."""
     d = await _post("/speech-to-text", data={"model": "saaras:v4"},
-                    files={"file": ("voice.ogg", audio, "audio/ogg")})
+                    files={"file": (filename, audio, mime)})
     return d["transcript"], d.get("language_code")
 
 
