@@ -2930,3 +2930,259 @@ textarea:focus {
   color: #141414 !important;
   cursor: pointer;
 }
+
+/* Focus Session Workspace */
+.focus-quote-bar {
+  background: var(--nb-yellow-soft) !important;
+  border: 2px solid #141414 !important;
+  border-radius: 0.9rem !important;
+  box-shadow: 3px 3px 0 #141414 !important;
+  padding: 1rem 1.25rem !important;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.focus-quote-bar p {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #141414;
+  margin: 0;
+}
+
+.quick-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.7rem;
+  margin-top: 0.75rem;
+}
+
+.quick-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.95rem 0.6rem !important;
+  font-size: 1.15rem !important;
+}
+
+.quick-btn small {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: inherit !important;
+  opacity: 0.85;
+}
+
+.focus-stage {
+  border: 2px solid #141414 !important;
+  border-radius: 1rem !important;
+  box-shadow: 5px 5px 0 #141414 !important;
+  background: #ffffff !important;
+  padding: 1.35rem !important;
+}
+
+.focus-timer-big {
+  font-family: "Space Grotesk", "Inter", sans-serif;
+  font-size: clamp(2.6rem, 8vw, 4.2rem);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+  color: #141414;
+}
+
+.embed-frame {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 2px solid #141414;
+  border-radius: 0.8rem;
+  overflow: hidden;
+  background: #000;
+  margin-top: 0.85rem;
+}
+
+.embed-frame iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.pdf-frame {
+  width: 100%;
+  height: 520px;
+  border: 2px solid #141414;
+  border-radius: 0.8rem;
+  margin-top: 0.85rem;
+  background: #f8fafc;
+}
+
+.agent-prompt-box {
+  margin-top: 0.9rem;
+  padding: 1rem 1.1rem;
+  border-radius: 0.8rem;
+  border: 2px solid #141414;
+  background: var(--nb-blue-soft);
+}
+
+@media (max-width: 640px) {
+  .quick-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .pdf-frame {
+    height: 380px;
+  }
+}
+
+/* On-Device Vision Focus Monitor */
+.monitor-card {
+  margin-top: 1rem;
+  padding: 0.95rem 1.05rem;
+  border: 2px solid #141414;
+  border-radius: 0.85rem;
+  background: var(--nb-bg);
+}
+
+.monitor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.monitor-pill {
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 0.22rem 0.6rem;
+  border-radius: 99px;
+  border: 1.5px solid #141414;
+  background: #f2f0e8;
+  color: #141414;
+}
+
+.monitor-pill.focused {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.monitor-pill.warning {
+  background: #fff3b0;
+  color: #141414;
+}
+
+.monitor-pill.away,
+.monitor-pill.noface,
+.monitor-pill.error {
+  background: #ffe2d9;
+  color: #991b1b;
+}
+
+.monitor-body {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 0.8rem;
+  flex-wrap: wrap;
+}
+
+.monitor-video {
+  width: 180px;
+  height: 135px;
+  object-fit: cover;
+  transform: scaleX(-1);
+  border: 2px solid #141414;
+  border-radius: 0.65rem;
+  background: #141414;
+}
+
+.monitor-stats {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  gap: 0.6rem 1.15rem;
+  align-items: center;
+}
+
+.monitor-stats strong {
+  display: block;
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Bold Full-Screen Focus Alert Overlay */
+.focus-alert-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(20, 20, 20, 0.72);
+  backdrop-filter: blur(4px);
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  animation: alertFade 0.18s ease-out;
+}
+
+@keyframes alertFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.focus-alert-modal {
+  width: 100%;
+  max-width: 24rem;
+  background: #ffffff;
+  border: 3px solid #141414;
+  border-radius: 1.1rem;
+  box-shadow: 8px 8px 0 #ff8a65, 10px 10px 0 #141414;
+  padding: 1.6rem 1.45rem;
+  text-align: center;
+  animation: alertShake 0.35s ease;
+}
+
+@keyframes alertShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-8px); }
+  40% { transform: translateX(8px); }
+  60% { transform: translateX(-5px); }
+  80% { transform: translateX(5px); }
+}
+
+.focus-alert-icon {
+  width: 4rem;
+  height: 4rem;
+  border-radius: 99px;
+  background: #ffe2d9;
+  color: #b91c1c;
+  border: 2.5px solid #141414;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 0.85rem;
+}
+
+.focus-alert-modal h2 {
+  margin: 0 0 0.35rem;
+  font-size: 1.45rem;
+  color: #141414;
+}
+
+.focus-alert-modal p {
+  margin: 0;
+  color: #404040;
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.focus-alert-meta {
+  display: flex;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 0.85rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.focus-alert-meta span {
+  background: #fff3b0;
+  border: 1.5px solid #141414;
+  padding: 0.2rem 0.65rem;
+  border-radius: 99px;
+}

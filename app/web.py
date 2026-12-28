@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import hmac
+import json
 import re
 import secrets
 import time
@@ -15,7 +16,7 @@ from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field, model_validator
 
-from app import calls, db, extras, handler, languages, push, quotes
+from app import calls, db, extras, handler, i18n, languages, push, quotes
 from app.agent import graph, tools
 from app.config import env
 from app.rag import store
@@ -426,6 +427,13 @@ def wipe(user: str = Depends(current_user)):
     return {"ok": True}
 
 
+@router.get("/api/i18n/{lang}")
+async def get_i18n(lang: str, user: str = Depends(current_user)):
+    code = languages.normalize_lang(lang)
+    strings = await i18n.get_translations(code)
+    return {"lang": code, "strings": strings}
+
+
 @router.get("/api/goals")
 def get_goals(user: str = Depends(current_user)):
     return {"goals": db.list_goals(user)}
@@ -710,3 +718,87 @@ def push_test(user: str = Depends(current_user)):
     _rate_limit(user, "push_test", 10)
     sent = push.notify(user, "Lock In Test Push", "This works even when the browser tab is closed!")
     return {"ok": sent > 0, "sent": sent}
+
+
+class FocusAnalyzeIn(BaseModel):
+    description: str = Field(min_length=2, max_length=1000)
+
+
+class FocusStartIn(BaseModel):
+    duration_minutes: int = Field(default=25, ge=1, le=180)
+    topic: str = Field("", max_length=200)
+
+
+def _fallback_focus_plan(desc: str) -> dict:
+    low = desc.lower()
+    if any(w in low for w in ("youtube", "yt ", "youtu.be", "video lecture", "playlist")):
+        return {
+            "need": "youtube",
+            "prompt": "Paste the YouTube video link you want to study from so I can embed it right here.",
+            "suggested_minutes": 25,
+            "first_step": "Open the video and watch just the first 5 minutes without switching tabs.",
+        }
+    if any(w in low for w in ("book", "pdf", "chapter", "textbook", "paper", "notes", "slides")):
+        return {
+            "need": "pdf",
+            "prompt": "Upload the PDF of the book or notes so you can read it right inside your focus session.",
+            "suggested_minutes": 30,
+            "first_step": "Open to your current page and read the first section.",
+        }
+    return {
+        "need": "none",
+        "prompt": "Got it — ready to lock in. Start your timer and focus on just this first step.",
+        "suggested_minutes": 25,
+        "first_step": f"Begin working on: {desc[:90]}",
+    }
+
+
+@router.post("/api/focus/analyze")
+async def focus_analyze(body: FocusAnalyzeIn, user: str = Depends(current_user)):
+    _rate_limit(user, "focus", 20)
+    desc = _clean_text(body.description)
+    if not desc:
+        raise HTTPException(422, detail="Please describe what you are focusing on.")
+    fallback = _fallback_focus_plan(desc)
+    try:
+        reply = await sarvam.chat([
+            {
+                "role": "system",
+                "content": (
+                    "You help a user set up a distraction-free focus session. "
+                    "Decide what single resource to ask for based on their description:\n"
+                    '- "youtube": ONLY if they explicitly want to study/watch from YouTube or a video link.\n'
+                    '- "pdf": ONLY if they want to read a book, PDF, textbook, paper, slides, or notes file.\n'
+                    '- "none": for everything else (coding, writing, gym, cleaning, revising without mentioning a file/video).\n'
+                    "Return STRICT JSON ONLY with keys: need, prompt, suggested_minutes (integer 10-60), first_step."
+                ),
+            },
+            {"role": "user", "content": desc},
+        ], [])
+        raw = (reply.get("content") or "").strip()
+        match = re.search(r"\{.*\}", raw, re.S)
+        if match:
+            parsed = json.loads(match.group(0))
+            need = parsed.get("need")
+            if need in ("youtube", "pdf", "none"):
+                mins = int(parsed.get("suggested_minutes") or fallback["suggested_minutes"])
+                return {
+                    "need": need,
+                    "prompt": str(parsed.get("prompt") or fallback["prompt"])[:280],
+                    "suggested_minutes": max(5, min(120, mins)),
+                    "first_step": str(parsed.get("first_step") or fallback["first_step"])[:200],
+                }
+    except Exception:
+        pass
+    return fallback
+
+
+@router.post("/api/focus/start")
+def focus_start(body: FocusStartIn, user: str = Depends(current_user)):
+    ends = datetime.now(IST) + timedelta(minutes=body.duration_minutes)
+    db.query(
+        'INSERT INTO sprints("user",ends) VALUES (%s,%s) '
+        'ON CONFLICT ("user") DO UPDATE SET ends=EXCLUDED.ends',
+        (user, ends),
+    )
+    return {"ok": True, "sprint": _sprint_state(user), "duration_minutes": body.duration_minutes}

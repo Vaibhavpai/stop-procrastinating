@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Clock,
   Copy,
+  Crosshair,
   Flame,
   Globe,
   LayoutDashboard,
@@ -37,6 +38,8 @@ import {
   Zap,
 } from "lucide-react";
 import { api, fmtDue, fmtHour, initials, plusMinutesIST, toISTIso } from "./api.js";
+import { EN_STRINGS, loadLocaleStrings } from "./i18n.js";
+import FocusMonitor from "./FocusMonitor.jsx";
 import {
   hasAlertFired,
   markAlertFired,
@@ -49,6 +52,7 @@ import {
 
 const WORKSPACE_NAV = [
   { id: "today", label: "Overview", icon: LayoutDashboard },
+  { id: "focus", label: "Focus Session", icon: Crosshair },
   { id: "tasks", label: "Tasks", icon: ListTodo },
   { id: "calendar", label: "Calendar", icon: Calendar },
   { id: "goals", label: "Goals", icon: Target },
@@ -60,6 +64,7 @@ const WORKSPACE_NAV = [
 const ACCOUNT_NAV = [{ id: "profile", label: "Profile & Settings", icon: Settings }];
 const PAGE_META = {
   today: { title: "Overview", sub: "Focus on one tiny step right now." },
+  focus: { title: "Focus Session", sub: "Quick start or tell the agent what you're locking in on." },
   tasks: { title: "Tasks", sub: "Break big tasks down, reschedule, or send to Google Calendar." },
   calendar: { title: "Calendar & Planner", sub: "Click any day to expand into a 24-hour hour-by-hour planner." },
   goals: { title: "Goals", sub: "Set daily, short-term, and long-term goals with clear durations." },
@@ -96,6 +101,9 @@ export default function App() {
   const [sprintSec, setSprintSec] = useState(0);
   const [notifPerm, setNotifPerm] = useState(() => (notifSupported() ? Notification.permission : "unsupported"));
   const [soundOn, setSoundOn] = useState(() => localStorage.getItem("lockin_sound") !== "off");
+  const [strings, setStrings] = useState(EN_STRINGS);
+  const [translating, setTranslating] = useState(false);
+  const t = useCallback((key) => strings[key] || EN_STRINGS[key] || key, [strings]);
   const prevSprintSecRef = useRef(0);
   const toastTimer = useRef(null);
 
@@ -178,6 +186,19 @@ export default function App() {
   }, [sprintSec, soundOn, showToast]);
 
   useEffect(() => {
+    const lang = data?.profile?.lang || "en-IN";
+    let cancelled = false;
+    loadLocaleStrings(lang, api)
+      .then((dict) => {
+        if (!cancelled) setStrings(dict);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [data?.profile?.lang]);
+
+  useEffect(() => {
     refresh().catch((e) => setLoadError(e.message));
   }, [refresh]);
 
@@ -211,7 +232,10 @@ export default function App() {
     return <div className="center-screen">Loading workspace…</div>;
   }
 
-  const meta = PAGE_META[tab];
+  const meta = {
+    title: t(`title_${tab}`) || PAGE_META[tab].title,
+    sub: t(`sub_${tab}`) || PAGE_META[tab].sub,
+  };
   const weekDone = data.week.reduce((a, b) => a + b, 0);
   const sprintText = `${String(Math.floor(sprintSec / 60)).padStart(2, "0")}:${String(
     sprintSec % 60
@@ -219,6 +243,7 @@ export default function App() {
 
   const renderNavItem = ({ id, label, icon: Icon }) => {
     const active = tab === id;
+    const translated = t(`nav_${id}`) || label;
     return (
       <button
         key={id}
@@ -243,7 +268,7 @@ export default function App() {
         )}
         <span className="nav-content">
           <Icon size={17} />
-          <span>{label}</span>
+          <span>{translated}</span>
         </span>
         {id === "tasks" && data.tasks.length > 0 && <span className="nav-badge">{data.tasks.length}</span>}
         {id === "goals" && (data.goals || []).filter((g) => !g.done).length > 0 && (
@@ -266,17 +291,17 @@ export default function App() {
             </div>
             <div>
               <div className="brand-name">Lock In</div>
-              <span className="brand-sub">Focus workspace</span>
+              <span className="brand-sub">{t("brand_sub")}</span>
             </div>
           </div>
 
           <div className="nav-group">
-            <div className="nav-heading">Workspace</div>
+            <div className="nav-heading">{t("nav_workspace")}</div>
             {WORKSPACE_NAV.map(renderNavItem)}
           </div>
 
           <div className="nav-group" style={{ marginTop: "1.1rem" }}>
-            <div className="nav-heading">Account</div>
+            <div className="nav-heading">{t("nav_account")}</div>
             {ACCOUNT_NAV.map(renderNavItem)}
           </div>
 
@@ -329,6 +354,8 @@ export default function App() {
                     onChange={async (e) => {
                       const nextLang = e.target.value;
                       const chosen = (data.languages || []).find((l) => l.code === nextLang);
+                      setTranslating(true);
+                      showToast(`Switching to ${chosen ? chosen.name : nextLang}…`);
                       try {
                         await api("/api/profile", "PUT", {
                           name: data.profile.name || "",
@@ -337,10 +364,14 @@ export default function App() {
                           sleep: Number(data.profile.sleep ?? 22),
                           lang: nextLang,
                         });
+                        const dict = await loadLocaleStrings(nextLang, api);
+                        setStrings(dict);
                         await refresh();
                         showToast(`Language set to ${chosen ? `${chosen.name} (${chosen.native})` : nextLang}`, "ok");
                       } catch (err) {
                         showToast(err.message, "err");
+                      } finally {
+                        setTranslating(false);
                       }
                     }}
                   >
@@ -353,7 +384,7 @@ export default function App() {
                 </label>
                 {notifPerm !== "granted" && notifPerm !== "unsupported" && (
                   <button type="button" className="btn sun sm" onClick={enableNotifications}>
-                    <Bell size={15} /> Enable alerts
+                    <Bell size={15} /> {t("btn_enable_alerts")}
                   </button>
                 )}
                 <button
@@ -370,10 +401,10 @@ export default function App() {
                     }
                   }}
                 >
-                  <Timer size={15} /> {sprintSec > 0 ? sprintText : "Start sprint"}
+                  <Timer size={15} /> {sprintSec > 0 ? sprintText : t("btn_start_sprint")}
                 </button>
                 <button type="button" className="btn sm" onClick={() => selectTab("tasks")}>
-                  <Plus size={15} /> New task
+                  <Plus size={15} /> {t("btn_new_task")}
                 </button>
               </div>
             </header>
@@ -389,6 +420,7 @@ export default function App() {
                 {tab === "today" && (
                   <TodayView
                     data={data}
+                    t={t}
                     first={sortedTasks[0]}
                     nextTasks={sortedTasks.slice(1, 5)}
                     weekDone={weekDone}
@@ -397,6 +429,16 @@ export default function App() {
                     refresh={refresh}
                     showToast={showToast}
                     goTab={selectTab}
+                  />
+                )}
+                {tab === "focus" && (
+                  <FocusView
+                    quote={data.quote}
+                    sprintSec={sprintSec}
+                    sprintText={sprintText}
+                    soundOn={soundOn}
+                    refresh={refresh}
+                    showToast={showToast}
                   />
                 )}
                 {tab === "tasks" && (
@@ -473,7 +515,7 @@ export default function App() {
   );
 }
 
-function TodayView({ data, first, nextTasks, weekDone, sprintSec, sprintText, refresh, showToast, goTab }) {
+function TodayView({ data, t = (k) => k, first, nextTasks, weekDone, sprintSec, sprintText, refresh, showToast, goTab }) {
   const maxWeek = Math.max(1, ...data.week);
   const now = new Date();
 
@@ -482,34 +524,57 @@ function TodayView({ data, first, nextTasks, weekDone, sprintSec, sprintText, re
       <div className="kpi-grid">
         <div className="kpi">
           <div className="kpi-top">
-            <span>Open tasks</span>
+            <span>{t("kpi_open_tasks")}</span>
             <ListTodo size={15} />
           </div>
-          <div className="kpi-val">{data.tasks.length}</div>
+          <motion.div
+            key={`open-${data.tasks.length}`}
+            initial={{ scale: 1.18, opacity: 0.5 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ type: "spring", stiffness: 360, damping: 24 }}
+            className="kpi-val"
+          >
+            {data.tasks.length}
+          </motion.div>
           <div className="kpi-sub">{first ? "1 next step ready" : "All clear"}</div>
         </div>
         <div className="kpi">
           <div className="kpi-top">
-            <span>Done (7 days)</span>
+            <span>{t("kpi_done_7d")}</span>
             <CheckCircle2 size={15} />
           </div>
-          <div className="kpi-val">{weekDone}</div>
+          <motion.div
+            key={`done-${weekDone}`}
+            initial={{ scale: 1.18, opacity: 0.5 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ type: "spring", stiffness: 360, damping: 24 }}
+            className="kpi-val"
+          >
+            {weekDone}
+          </motion.div>
           <div className="kpi-sub">Completed tasks</div>
         </div>
         <div className="kpi">
           <div className="kpi-top">
-            <span>Current streak</span>
+            <span>{t("kpi_streak")}</span>
             <Flame size={16} className={data.streak > 0 ? "streak-flame active" : "streak-flame"} />
           </div>
-          <div className="kpi-val" style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+          <motion.div
+            key={`streak-${data.streak}`}
+            initial={{ scale: 1.18, opacity: 0.5 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ type: "spring", stiffness: 360, damping: 24 }}
+            className="kpi-val"
+            style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}
+          >
             <span>{data.streak}d</span>
             {data.streak > 0 && <Flame size={20} className="streak-flame active" />}
-          </div>
+          </motion.div>
           <div className="kpi-sub">{data.streak > 0 ? "On fire — keep it going" : "Complete 1 task to ignite"}</div>
         </div>
         <div className="kpi">
           <div className="kpi-top">
-            <span>Active hours</span>
+            <span>{t("kpi_active_hours")}</span>
             <Clock size={15} />
           </div>
           <div className="kpi-val" style={{ fontSize: "1.15rem", marginTop: "0.55rem" }}>
@@ -524,15 +589,25 @@ function TodayView({ data, first, nextTasks, weekDone, sprintSec, sprintText, re
           <section className="hero">
             <div className="hero-eyebrow">
               <Zap size={13} />
-              <span>{data.profile.name ? `${data.profile.name}, do only this now` : "Do only this now"}</span>
+              <span>{data.profile.name ? `${data.profile.name}, ${t("hero_eyebrow")}` : t("hero_eyebrow")}</span>
             </div>
-            <h2>{first ? first.steps?.[0] || first.title : "You're caught up. Add a task or chat with the assistant."}</h2>
-            {first && (
-              <div className="hero-badges">
-                <span className="hero-badge">{first.title}</span>
-                {first.due && <span className="hero-badge">Due {fmtDue(first.due)}</span>}
-              </div>
-            )}
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={first ? `hero-${first.id}` : "hero-empty"}
+                initial={{ opacity: 0, y: 18, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, x: -32, scale: 0.96 }}
+                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <h2>{first ? first.steps?.[0] || first.title : t("hero_empty")}</h2>
+                {first && (
+                  <div className="hero-badges">
+                    <span className="hero-badge">{first.title}</span>
+                    {first.due && <span className="hero-badge">Due {fmtDue(first.due)}</span>}
+                  </div>
+                )}
+              </motion.div>
+            </AnimatePresence>
             <div className="actions" style={{ marginTop: 0 }}>
               {first && (
                 <button
@@ -548,7 +623,7 @@ function TodayView({ data, first, nextTasks, weekDone, sprintSec, sprintText, re
                     }
                   }}
                 >
-                  <Check size={15} /> Mark done
+                  <Check size={15} /> {t("btn_mark_done")}
                 </button>
               )}
               {first && (
@@ -565,11 +640,11 @@ function TodayView({ data, first, nextTasks, weekDone, sprintSec, sprintText, re
                     }
                   }}
                 >
-                  <Clock size={15} /> Snooze +30m
+                  <Clock size={15} /> {t("btn_snooze")}
                 </button>
               )}
               <button type="button" className="btn ghost" onClick={() => goTab("chat")}>
-                <MessageSquare size={15} /> Open assistant
+                <MessageSquare size={15} /> {t("btn_open_assistant")}
               </button>
             </div>
           </section>
@@ -650,9 +725,9 @@ function TodayView({ data, first, nextTasks, weekDone, sprintSec, sprintText, re
 
           <section className="card">
             <div className="card-head">
-              <h3 className="card-title">Up next</h3>
+              <h3 className="card-title">{t("up_next")}</h3>
               <button type="button" className="btn ghost sm" onClick={() => goTab("tasks")}>
-                View all <ArrowRight size={13} />
+                {t("btn_view_all")} <ArrowRight size={13} />
               </button>
             </div>
             {!nextTasks.length ? (
@@ -660,29 +735,39 @@ function TodayView({ data, first, nextTasks, weekDone, sprintSec, sprintText, re
                 {first ? "No other tasks queued right now." : "Add a task to build your queue."}
               </p>
             ) : (
-              nextTasks.map((t) => (
-                <div key={t.id} className="mini-task">
-                  <div style={{ minWidth: 0 }}>
-                    <strong style={{ fontSize: "0.9rem" }}>{t.title}</strong>
-                    {t.due && <small style={{ display: "block" }}>Due {fmtDue(t.due)}</small>}
-                  </div>
-                  <button
-                    type="button"
-                    className="btn soft sm"
-                    onClick={async () => {
-                      try {
-                        await api(`/api/tasks/${t.id}/done`, "POST");
-                        showToast("Task completed!", "ok");
-                        await refresh();
-                      } catch (e) {
-                        showToast(e.message, "err");
-                      }
-                    }}
+              <AnimatePresence initial={false}>
+                {nextTasks.map((task) => (
+                  <motion.div
+                    key={task.id}
+                    layout
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, x: -24, height: 0, paddingTop: 0, paddingBottom: 0, margin: 0, overflow: "hidden" }}
+                    transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                    className="mini-task"
                   >
-                    <Check size={13} /> Done
-                  </button>
-                </div>
-              ))
+                    <div style={{ minWidth: 0 }}>
+                      <strong style={{ fontSize: "0.9rem" }}>{task.title}</strong>
+                      {task.due && <small style={{ display: "block" }}>Due {fmtDue(task.due)}</small>}
+                    </div>
+                    <button
+                      type="button"
+                      className="btn soft sm"
+                      onClick={async () => {
+                        try {
+                          await api(`/api/tasks/${task.id}/done`, "POST");
+                          showToast("Task completed!", "ok");
+                          await refresh();
+                        } catch (e) {
+                          showToast(e.message, "err");
+                        }
+                      }}
+                    >
+                      <Check size={13} /> {t("btn_done")}
+                    </button>
+                  </motion.div>
+                ))}
+              </AnimatePresence>
             )}
           </section>
         </div>
@@ -690,7 +775,7 @@ function TodayView({ data, first, nextTasks, weekDone, sprintSec, sprintText, re
         <div className="stack">
           <section className="card">
             <div className="card-head" style={{ marginBottom: "0.35rem" }}>
-              <h3 className="card-title">Weekly momentum</h3>
+              <h3 className="card-title">{t("weekly_momentum")}</h3>
               <small style={{ display: "inline-flex", alignItems: "center", gap: "0.25rem" }}>
                 <Flame size={13} className={data.streak > 0 ? "streak-flame active" : "streak-flame"} />
                 {data.streak}-day streak
@@ -701,14 +786,23 @@ function TodayView({ data, first, nextTasks, weekDone, sprintSec, sprintText, re
               {data.week.map((n, i) => {
                 const d = new Date(now);
                 d.setDate(now.getDate() - (6 - i));
-                const h = n === 0 ? 5 : Math.max(14, (n / maxWeek) * 100);
+                const h = n === 0 ? 5 : Math.max(16, (n / maxWeek) * 86);
                 return (
                   <div key={i} className="day-col" title={`${n} task${n === 1 ? "" : "s"}`}>
+                    <motion.span
+                      key={`cnt-${i}-${n}`}
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: n > 0 ? 1 : 0, y: 0 }}
+                      transition={{ duration: 0.25 }}
+                      style={{ fontSize: "0.7rem", fontWeight: 700, color: "#141414", lineHeight: 1 }}
+                    >
+                      {n}
+                    </motion.span>
                     <motion.div
                       className={`day-bar${n === 0 ? " empty" : ""}`}
-                      initial={{ height: 4 }}
+                      initial={{ height: "5px" }}
                       animate={{ height: n === 0 ? "5px" : `${h}%` }}
-                      transition={{ duration: 0.48, delay: i * 0.04, ease: [0.22, 1, 0.36, 1] }}
+                      transition={{ type: "spring", stiffness: 210, damping: 22, delay: i * 0.03 }}
                     />
                     <span className="day-lbl">{DAYS[d.getDay()]}</span>
                   </div>
@@ -723,7 +817,7 @@ function TodayView({ data, first, nextTasks, weekDone, sprintSec, sprintText, re
           </section>
 
           <section className="card">
-            <h3 className="card-title" style={{ marginBottom: "0.35rem" }}>Quick shortcuts</h3>
+            <h3 className="card-title" style={{ marginBottom: "0.35rem" }}>{t("quick_shortcuts")}</h3>
             <small>Jump straight into any workflow without WhatsApp.</small>
             <div className="actions">
               <button type="button" className="btn soft sm" onClick={() => goTab("chat")}>
@@ -741,7 +835,7 @@ function TodayView({ data, first, nextTasks, weekDone, sprintSec, sprintText, re
           {data.quote && (
             <section className="card quote-card">
               <div className="quote-eyebrow">
-                <Sparkles size={13} /> Daily motivation
+                <Sparkles size={13} /> {t("daily_motivation")}
               </div>
               <p className="quote-text">"{data.quote}"</p>
             </section>
@@ -2692,6 +2786,278 @@ function CalendarView({ tasks, goals, profile, refresh, showToast }) {
           </motion.section>
         )}
       </AnimatePresence>
+    </div>
+  );
+}
+
+function extractYouTubeId(url = "") {
+  const m = String(url).match(
+    /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/
+  );
+  return m ? m[1] : null;
+}
+
+function FocusView({ quote, sprintSec, sprintText, soundOn, refresh, showToast }) {
+  const [desc, setDesc] = useState("");
+  const [analyzing, setAnalyzing] = useState(false);
+  const [plan, setPlan] = useState(null); // { need, prompt, suggested_minutes, first_step }
+  const [ytUrl, setYtUrl] = useState("");
+  const [ytEmbedId, setYtEmbedId] = useState(null);
+  const [pdfUrl, setPdfUrl] = useState(null);
+  const [pdfName, setPdfName] = useState("");
+  const [pdfSummary, setPdfSummary] = useState("");
+  const [duration, setDuration] = useState(25);
+  const [activeTopic, setActiveTopic] = useState("");
+  const [totalSec, setTotalSec] = useState(25 * 60);
+  const [busyPdf, setBusyPdf] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (pdfUrl) URL.revokeObjectURL(pdfUrl);
+    };
+  }, [pdfUrl]);
+
+  async function startSession(mins, topicText = "") {
+    try {
+      await api("/api/focus/start", "POST", { duration_minutes: mins, topic: topicText });
+      setTotalSec(mins * 60);
+      setActiveTopic(topicText || `${mins}-minute focus session`);
+      showToast(`Locked in for ${mins} minutes!`, "ok");
+      await refresh();
+    } catch (e) {
+      showToast(e.message, "err");
+    }
+  }
+
+  async function analyzeFocus(e) {
+    e.preventDefault();
+    if (!desc.trim()) return;
+    setAnalyzing(true);
+    setPlan(null);
+    setYtUrl("");
+    setYtEmbedId(null);
+    setPdfSummary("");
+    try {
+      const res = await api("/api/focus/analyze", "POST", { description: desc.trim() });
+      setPlan(res);
+      setDuration(res.suggested_minutes || 25);
+    } catch (err) {
+      showToast(err.message, "err");
+    } finally {
+      setAnalyzing(false);
+    }
+  }
+
+  async function handlePdfPick(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = "";
+    if (pdfUrl) URL.revokeObjectURL(pdfUrl);
+    setPdfUrl(URL.createObjectURL(file));
+    setPdfName(file.name);
+    setPdfSummary("");
+    showToast(`Loaded ${file.name}`, "ok");
+  }
+
+  async function summarizePdf(fileInputEl) {
+    const file = fileInputEl?.files?.[0];
+    if (!file) return;
+    setBusyPdf(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const r = await api("/api/upload", "POST", fd, true);
+      setPdfSummary(r.reply);
+      showToast("PDF analyzed & saved to Memory!", "ok");
+    } catch (e) {
+      showToast(e.message, "err");
+    } finally {
+      setBusyPdf(false);
+    }
+  }
+
+  const progressPct = totalSec > 0 ? Math.min(100, (sprintSec / totalSec) * 100) : 0;
+
+  return (
+    <div className="stack">
+      {quote && (
+        <section className="focus-quote-bar">
+          <Sparkles size={18} style={{ flexShrink: 0 }} />
+          <p>"{quote}"</p>
+        </section>
+      )}
+
+      {sprintSec > 0 ? (
+        <section className="focus-stage">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem", flexWrap: "wrap" }}>
+            <div>
+              <span className="goal-tag daily">Active Focus Session</span>
+              <h2 style={{ margin: "0.35rem 0 0" }}>{activeTopic || "Locked in"}</h2>
+              {plan?.first_step && <small style={{ display: "block", marginTop: "0.2rem" }}>First step: {plan.first_step}</small>}
+            </div>
+            <div style={{ textAlign: "right" }}>
+              <div className="focus-timer-big">{sprintText}</div>
+              <div className="actions" style={{ justifyContent: "flex-end", marginTop: "0.65rem" }}>
+                <button
+                  type="button"
+                  className="btn danger sm"
+                  onClick={async () => {
+                    await api("/api/sprint/stop", "POST");
+                    showToast("Focus session ended");
+                    await refresh();
+                  }}
+                >
+                  Stop session
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="bar-track" style={{ marginTop: "1rem", height: "0.65rem" }}>
+            <div className="bar-fill" style={{ width: `${progressPct}%` }} />
+          </div>
+
+          <FocusMonitor soundOn={soundOn} showToast={showToast} />
+
+          {ytEmbedId && (
+            <div className="embed-frame">
+              <iframe
+                src={`https://www.youtube.com/embed/${ytEmbedId}`}
+                title="YouTube study video"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+              />
+            </div>
+          )}
+
+          {pdfUrl && (
+            <div>
+              <small style={{ display: "block", marginTop: "0.85rem", fontWeight: 700 }}>Reading: {pdfName}</small>
+              <iframe className="pdf-frame" src={pdfUrl} title="Focus PDF reader" />
+            </div>
+          )}
+
+          {pdfSummary && (
+            <div className="agent-prompt-box">
+              <strong>AI Study Summary</strong>
+              <p style={{ marginTop: "0.35rem", whiteSpace: "pre-wrap" }}>{pdfSummary}</p>
+            </div>
+          )}
+        </section>
+      ) : (
+        <div className="grid-2">
+          <section className="card">
+            <h3>Quick Start</h3>
+            <small>Jump straight into a distraction-free timer with zero setup.</small>
+            <div className="quick-grid">
+              {[
+                [10, "Quick win"],
+                [25, "Pomodoro"],
+                [45, "Deep work"],
+                [60, "Full lock in"],
+              ].map(([mins, label]) => (
+                <button
+                  key={mins}
+                  type="button"
+                  className={`btn quick-btn ${mins === 25 ? "sun" : "ghost"}`}
+                  onClick={() => startSession(mins, `${label} (${mins}m)`)}
+                >
+                  <span>{mins}m</span>
+                  <small>{label}</small>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className="card">
+            <h3>Describe what you're focusing on</h3>
+            <small>
+              The agent understands your intent — it asks for a YouTube link only for YouTube, or a PDF only for books/notes.
+            </small>
+            <form onSubmit={analyzeFocus} style={{ marginTop: "0.75rem" }}>
+              <textarea
+                rows={3}
+                maxLength={1000}
+                placeholder='e.g. "Study graph algorithms from YouTube" or "Read Chapter 3 of my OS textbook PDF" or "Finish my resume"'
+                value={desc}
+                onChange={(e) => setDesc(e.target.value)}
+                required
+              />
+              <div className="actions">
+                <button type="submit" className="btn" disabled={analyzing}>
+                  <Sparkles size={15} /> {analyzing ? "Thinking…" : "Set up with AI"}
+                </button>
+              </div>
+            </form>
+
+            {plan && (
+              <div className="agent-prompt-box">
+                <strong style={{ display: "block", marginBottom: "0.25rem" }}>{plan.prompt}</strong>
+                <small style={{ display: "block" }}>Suggested first step: {plan.first_step}</small>
+
+                {plan.need === "youtube" && (
+                  <div style={{ marginTop: "0.7rem" }}>
+                    <input
+                      type="url"
+                      placeholder="https://www.youtube.com/watch?v=..."
+                      value={ytUrl}
+                      onChange={(e) => {
+                        setYtUrl(e.target.value);
+                        setYtEmbedId(extractYouTubeId(e.target.value));
+                      }}
+                    />
+                    {ytUrl && !ytEmbedId && (
+                      <small style={{ color: "#b91c1c", display: "block", marginTop: "0.25rem" }}>
+                        Paste a valid youtube.com or youtu.be video URL.
+                      </small>
+                    )}
+                  </div>
+                )}
+
+                {plan.need === "pdf" && (
+                  <div style={{ marginTop: "0.7rem" }}>
+                    <div className="actions" style={{ marginTop: 0 }}>
+                      <label className="btn soft file-btn" style={{ margin: 0 }}>
+                        <Paperclip size={14} /> {pdfName || "Choose PDF file"}
+                        <input
+                          type="file"
+                          accept=".pdf,application/pdf"
+                          onChange={(e) => {
+                            handlePdfPick(e);
+                            summarizePdf(e.target);
+                          }}
+                        />
+                      </label>
+                      {busyPdf && <small>Parsing PDF with Document AI…</small>}
+                    </div>
+                  </div>
+                )}
+
+                <div className="actions" style={{ marginTop: "0.85rem" }}>
+                  <input
+                    type="number"
+                    min={1}
+                    max={180}
+                    value={duration}
+                    onChange={(e) => setDuration(e.target.value)}
+                    style={{ width: "5.2rem", margin: 0 }}
+                    aria-label="Session duration in minutes"
+                  />
+                  <small>minutes</small>
+                  <button
+                    type="button"
+                    className="btn sun"
+                    style={{ marginLeft: "auto" }}
+                    onClick={() => startSession(Math.max(1, Number(duration) || 25), desc.trim())}
+                  >
+                    <Crosshair size={15} /> Start Focus Session
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
     </div>
   );
 }
