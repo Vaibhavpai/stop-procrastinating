@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field, model_validator
 
-from app import calls, db, extras, handler, languages, quotes
+from app import calls, db, extras, handler, languages, push, quotes
 from app.agent import graph, tools
 from app.config import env
 from app.rag import store
@@ -213,6 +213,16 @@ def asset(filename: str):
     if not target.is_file() or REACT_ASSETS.resolve() not in target.parents:
         raise HTTPException(404)
     return FileResponse(target)
+
+
+@router.get("/sw.js")
+def service_worker():
+    sw_path = STATIC_DIR / "sw.js"
+    return FileResponse(
+        sw_path,
+        media_type="application/javascript",
+        headers={"Service-Worker-Allowed": "/"},
+    )
 
 
 @router.get("/api/me")
@@ -656,3 +666,39 @@ async def voice_speak(body: SpeakIn, user: str = Depends(current_user)):
     lang = body.language if re.fullmatch(r"[a-z]{2,3}-[A-Z]{2}", body.language) else db.get_profile(user).get("lang", "en-IN")
     audio = await sarvam.speak(text, lang)
     return Response(audio, media_type="audio/mpeg")
+
+
+class PushSubKeys(BaseModel):
+    p256dh: str = Field(min_length=1, max_length=256)
+    auth: str = Field(min_length=1, max_length=128)
+
+
+class PushSubIn(BaseModel):
+    endpoint: str = Field(min_length=10, max_length=2000)
+    keys: PushSubKeys
+
+
+@router.get("/api/push/key")
+def push_key(user: str = Depends(current_user)):
+    return {
+        "configured": push.configured(),
+        "public_key": push.public_key(),
+        "subscribed": bool(db.list_push_subs(user)),
+    }
+
+
+@router.post("/api/push/subscribe")
+def push_subscribe(body: PushSubIn, user: str = Depends(current_user)):
+    if not push.configured():
+        raise HTTPException(400, detail="Web Push VAPID keys are not configured on the server.")
+    if not body.endpoint.startswith("https://"):
+        raise HTTPException(422, detail="Push endpoint must use HTTPS.")
+    db.save_push_sub(user, body.endpoint, body.keys.p256dh, body.keys.auth)
+    return {"ok": True}
+
+
+@router.post("/api/push/test")
+def push_test(user: str = Depends(current_user)):
+    _rate_limit(user, "push_test", 10)
+    sent = push.notify(user, "Lock In Test Push", "This works even when the browser tab is closed!")
+    return {"ok": sent > 0, "sent": sent}

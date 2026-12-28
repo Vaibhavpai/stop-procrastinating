@@ -6,3 +6,4 @@ pytest
 langgraph
 tzdata
 psycopg[binary]
+pywebpush

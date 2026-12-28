@@ -4,7 +4,7 @@ import logging
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from app import calls, db, extras, handler, languages, quotes
+from app import calls, db, extras, handler, languages, push, quotes
 from app.services import sarvam, whatsapp
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -38,12 +38,19 @@ async def phrase(user, message):
 
 async def send(user, message):
     text = await phrase(user, message)
+    try:
+        push.notify(user, "Lock In Reminder", text)
+    except Exception:
+        logging.exception("push notify failed")
     await whatsapp.send_text(user, text)
     db.add_history(user, "assistant", text)
 
 
 def nudge_text(task):
-    step = (task["steps"] or [task["title"]])[0]
+    steps = task["steps"] or [task["title"]]
+    step = steps[0]
+    if len(steps) == 1 and step.strip().lower() == task["title"].strip().lower():
+        return f"Reminder: {task['title']}"
     if task["postpones"] >= 2:
         return f"'{task['title']}' keeps slipping. Just 2 minutes: {step}. Say 'later' if you must."
     return f"Time for '{task['title']}'. Only this first: {step}"
@@ -84,4 +91,4 @@ async def loop():
             await tick()
         except Exception:
             logging.exception("scheduler error")
-        await asyncio.sleep(60)
+        await asyncio.sleep(15)

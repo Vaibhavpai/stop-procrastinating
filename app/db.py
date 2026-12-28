@@ -45,6 +45,13 @@ CREATE TABLE IF NOT EXISTS goals(
 CREATE TABLE IF NOT EXISTS friend_codes("user" TEXT PRIMARY KEY, code TEXT UNIQUE);
 CREATE TABLE IF NOT EXISTS friends("user" TEXT, friend TEXT, created TIMESTAMPTZ DEFAULT now(),
   PRIMARY KEY("user", friend));
+CREATE TABLE IF NOT EXISTS push_subs(
+  endpoint TEXT PRIMARY KEY,
+  "user" TEXT,
+  p256dh TEXT,
+  auth TEXT,
+  created TIMESTAMPTZ DEFAULT now()
+);
 """
 _ready_dsn: str | None = None
 _pool_dsn: str | None = None
@@ -185,7 +192,8 @@ def delete_user(user):
     query('DELETE FROM buddies WHERE buddy=%s', (user,))
     query('DELETE FROM friends WHERE friend=%s', (user,))
     for table in ("tasks", "history", "docs", "drafts", "events", "plans", "profiles",
-                  "sprints", "buddies", "contacts", "callers", "goals", "friend_codes", "friends"):
+                  "sprints", "buddies", "contacts", "callers", "goals", "friend_codes",
+                  "friends", "push_subs"):
         query(f'DELETE FROM {table} WHERE "user"=%s', (user,))
 
 
@@ -338,3 +346,19 @@ def list_friends(user):
 def remove_friend(user, friend):
     query('DELETE FROM friends WHERE ("user"=%s AND friend=%s) OR ("user"=%s AND friend=%s)',
           (user, friend, friend, user))
+
+
+def save_push_sub(user, endpoint, p256dh, auth):
+    query(
+        'INSERT INTO push_subs(endpoint,"user",p256dh,auth) VALUES (%s,%s,%s,%s) '
+        'ON CONFLICT (endpoint) DO UPDATE SET "user"=EXCLUDED."user", p256dh=EXCLUDED.p256dh, auth=EXCLUDED.auth',
+        (endpoint, user, p256dh, auth),
+    )
+
+
+def list_push_subs(user):
+    return query('SELECT endpoint,p256dh,auth FROM push_subs WHERE "user"=%s', (user,))
+
+
+def delete_push_sub(user, endpoint):
+    query('DELETE FROM push_subs WHERE "user"=%s AND endpoint=%s', (user, endpoint))

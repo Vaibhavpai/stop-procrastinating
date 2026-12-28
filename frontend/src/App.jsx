@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import {
   ArrowRight,
+  Bell,
   Calendar,
   Check,
   CheckCircle2,
@@ -35,10 +36,20 @@ import {
   Zap,
 } from "lucide-react";
 import { api, fmtDue, fmtHour, initials, plusMinutesIST, toISTIso } from "./api.js";
+import {
+  hasAlertFired,
+  markAlertFired,
+  notifSupported,
+  requestNotifPermission,
+  sendDesktopAlert,
+  subscribeWebPush,
+  unlockAudio,
+} from "./notify.js";
 
 const WORKSPACE_NAV = [
   { id: "today", label: "Overview", icon: LayoutDashboard },
   { id: "tasks", label: "Tasks", icon: ListTodo },
+  { id: "calendar", label: "Calendar", icon: Calendar },
   { id: "goals", label: "Goals", icon: Target },
   { id: "league", label: "League", icon: Trophy },
   { id: "friends", label: "Friends", icon: Users },
@@ -49,6 +60,7 @@ const ACCOUNT_NAV = [{ id: "profile", label: "Profile & Settings", icon: Setting
 const PAGE_META = {
   today: { title: "Overview", sub: "Focus on one tiny step right now." },
   tasks: { title: "Tasks", sub: "Break big tasks down, reschedule, or send to Google Calendar." },
+  calendar: { title: "Calendar & Planner", sub: "Click any day to expand into a 24-hour hour-by-hour planner." },
   goals: { title: "Goals", sub: "Set daily, short-term, and long-term goals with clear durations." },
   league: { title: "Weekly League", sub: "Compete with bots and friends using real XP from tasks, goals & streaks." },
   friends: { title: "Friends & Streaks", sub: "Add friends by code and keep each other consistent." },
@@ -81,6 +93,9 @@ export default function App() {
   const [toast, setToast] = useState(null);
   const [queuedPrompt, setQueuedPrompt] = useState("");
   const [sprintSec, setSprintSec] = useState(0);
+  const [notifPerm, setNotifPerm] = useState(() => (notifSupported() ? Notification.permission : "unsupported"));
+  const [soundOn, setSoundOn] = useState(() => localStorage.getItem("lockin_sound") !== "off");
+  const prevSprintSecRef = useRef(0);
   const toastTimer = useRef(null);
 
   const showToast = useCallback((text, kind = "") => {
@@ -95,6 +110,71 @@ export default function App() {
     setLoadError("");
     return d;
   }, []);
+
+  const enableNotifications = useCallback(async () => {
+    const perm = await requestNotifPermission();
+    setNotifPerm(perm);
+    if (perm === "granted") {
+      try {
+        const pushRes = await subscribeWebPush(api);
+        if (pushRes.ok) {
+          showToast("Background Web Push enabled (works even when closed)!", "ok");
+        } else {
+          sendDesktopAlert("Lock In alerts enabled", "You'll get a popup + chime while this tab is open.", { sound: true });
+          showToast("Desktop notifications enabled!", "ok");
+        }
+      } catch {
+        sendDesktopAlert("Lock In alerts enabled", "You'll get a popup + chime while this tab is open.", { sound: true });
+        showToast("Desktop notifications enabled!", "ok");
+      }
+    } else if (perm === "denied") {
+      showToast("Notifications blocked — allow them in your browser site settings.", "err");
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    const unlock = () => unlockAudio();
+    window.addEventListener("pointerdown", unlock, { once: true });
+    return () => window.removeEventListener("pointerdown", unlock);
+  }, []);
+
+  // Poll every 15s so due reminders pop up even when this tab is in the background
+  useEffect(() => {
+    const id = setInterval(() => {
+      refresh().catch(() => {});
+    }, 15000);
+    return () => clearInterval(id);
+  }, [refresh]);
+
+  // Fire native OS notification + chime when a task hits its due time
+  useEffect(() => {
+    if (!data?.tasks) return;
+    const nowMs = Date.now();
+    data.tasks.forEach((t) => {
+      if (!t.due) return;
+      const dueMs = new Date(t.due).getTime();
+      if (Number.isNaN(dueMs)) return;
+      const alertId = `task-${t.id}-${t.due}`;
+      // Alert if due now (and within the last 12 hours so old overdue tasks don't spam on load)
+      if (dueMs <= nowMs && nowMs - dueMs < 12 * 3600 * 1000 && !hasAlertFired(alertId)) {
+        markAlertFired(alertId);
+        const msg = t.steps?.length === 1 && t.steps[0].toLowerCase() === t.title.toLowerCase()
+          ? t.title
+          : `${t.title} — first step: ${t.steps?.[0] || t.title}`;
+        sendDesktopAlert("Lock In Reminder", msg, { sound: soundOn });
+        showToast(`Reminder: ${t.title}`, "ok");
+      }
+    });
+  }, [data?.tasks, soundOn, showToast]);
+
+  // Fire alert when a 10-minute focus sprint hits 00:00
+  useEffect(() => {
+    if (prevSprintSecRef.current > 0 && sprintSec === 0) {
+      sendDesktopAlert("Focus sprint finished!", "Time's up. Did you finish? Mark done or start another 10 min.", { sound: soundOn });
+      showToast("Focus sprint finished!", "ok");
+    }
+    prevSprintSecRef.current = sprintSec;
+  }, [sprintSec, soundOn, showToast]);
 
   useEffect(() => {
     refresh().catch((e) => setLoadError(e.message));
@@ -240,6 +320,11 @@ export default function App() {
                 <p>{meta.sub}</p>
               </div>
               <div className="header-actions">
+                {notifPerm !== "granted" && notifPerm !== "unsupported" && (
+                  <button type="button" className="btn sun sm" onClick={enableNotifications}>
+                    <Bell size={15} /> Enable alerts
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn ghost sm"
@@ -294,6 +379,15 @@ export default function App() {
                     }}
                   />
                 )}
+                {tab === "calendar" && (
+                  <CalendarView
+                    tasks={data.tasks || []}
+                    goals={data.goals || []}
+                    profile={data.profile}
+                    refresh={refresh}
+                    showToast={showToast}
+                  />
+                )}
                 {tab === "goals" && (
                   <GoalsView goals={data.goals || []} refresh={refresh} showToast={showToast} />
                 )}
@@ -310,7 +404,20 @@ export default function App() {
                   />
                 )}
                 {tab === "notes" && <NotesView showToast={showToast} />}
-                {tab === "profile" && <ProfileView data={data} refresh={refresh} showToast={showToast} />}
+                {tab === "profile" && (
+                  <ProfileView
+                    data={data}
+                    refresh={refresh}
+                    showToast={showToast}
+                    notifPerm={notifPerm}
+                    soundOn={soundOn}
+                    setSoundOn={(val) => {
+                      setSoundOn(val);
+                      localStorage.setItem("lockin_sound", val ? "on" : "off");
+                    }}
+                    enableNotifications={enableNotifications}
+                  />
+                )}
               </motion.div>
             </AnimatePresence>
           </main>
@@ -608,8 +715,6 @@ function TodayView({ data, first, nextTasks, weekDone, sprintSec, sprintText, re
               <p className="quote-text">"{data.quote}"</p>
             </section>
           )}
-
-          <MiniCalendar tasks={data.tasks || []} goals={data.goals || []} />
         </div>
       </div>
     </>
@@ -1268,7 +1373,7 @@ function NotesView({ showToast }) {
   );
 }
 
-function ProfileView({ data, refresh, showToast }) {
+function ProfileView({ data, refresh, showToast, notifPerm, soundOn, setSoundOn, enableNotifications }) {
   const [editing, setEditing] = useState(!data.profile.name);
   const [form, setForm] = useState(data.profile);
   const [saving, setSaving] = useState(false);
@@ -1548,6 +1653,61 @@ function ProfileView({ data, refresh, showToast }) {
               Accept
             </button>
           </form>
+        </section>
+
+        <section className="card">
+          <div className="switch-row">
+            <div>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
+                <Bell size={15} />
+                <h3 style={{ margin: 0 }}>Desktop notifications &amp; sound</h3>
+              </div>
+              <small>
+                {notifPerm === "granted"
+                  ? "Enabled · pops up with sound even when this tab is minimized."
+                  : notifPerm === "denied"
+                  ? "Blocked by browser · allow notifications in site settings."
+                  : notifPerm === "unsupported"
+                  ? "Not supported in this browser."
+                  : "Click enable to get popups + chime for due reminders and sprints."}
+              </small>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={soundOn}
+              aria-label="Toggle notification sound"
+              className={`switch${soundOn ? " on" : ""}`}
+              onClick={() => {
+                setSoundOn(!soundOn);
+                showToast(!soundOn ? "Alert sound ON" : "Alert sound muted");
+              }}
+            >
+              <motion.span
+                className="knob"
+                layout
+                transition={{ type: "spring", stiffness: 520, damping: 32 }}
+                style={{ marginLeft: soundOn ? "auto" : 0 }}
+              />
+            </button>
+          </div>
+          <div className="actions">
+            {notifPerm !== "granted" && notifPerm !== "unsupported" && (
+              <button type="button" className="btn sun sm" onClick={enableNotifications}>
+                Enable popups
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn soft sm"
+              onClick={() => {
+                sendDesktopAlert("Test Lock In Reminder", "This is how your reminders will pop up with sound!", { sound: soundOn });
+                showToast("Test notification sent!", "ok");
+              }}
+            >
+              Test notification &amp; sound
+            </button>
+          </div>
         </section>
 
         <section className="card">
@@ -2219,6 +2379,293 @@ function LeagueView({ showToast }) {
           </div>
         </section>
       </div>
+    </div>
+  );
+}
+
+function CalendarView({ tasks, goals, profile, refresh, showToast }) {
+  const today = useMemo(() => new Date(), []);
+  const pad = (n) => String(n).padStart(2, "0");
+  const keyOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const todayKey = keyOf(today);
+
+  const [cursor, setCursor] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
+  const [expandedDay, setExpandedDay] = useState(null);
+  const [addingHour, setAddingHour] = useState(null);
+  const [newTitle, setNewTitle] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const taskMap = useMemo(() => {
+    const m = {};
+    tasks.forEach((t) => {
+      if (!t.due) return;
+      const k = t.due.slice(0, 10);
+      (m[k] ||= []).push(t);
+    });
+    return m;
+  }, [tasks]);
+
+  const goalMap = useMemo(() => {
+    const m = {};
+    goals.forEach((g) => {
+      if (!g.target_date || g.done) return;
+      const k = g.target_date.slice(0, 10);
+      (m[k] ||= []).push(g);
+    });
+    return m;
+  }, [goals]);
+
+  const year = cursor.getFullYear();
+  const month = cursor.getMonth();
+  const monthLabel = cursor.toLocaleString([], { month: "long", year: "numeric" });
+  const firstDow = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const prevMonthDays = new Date(year, month, 0).getDate();
+
+  const cells = [];
+  for (let i = firstDow - 1; i >= 0; i--) {
+    cells.push({ date: new Date(year, month - 1, prevMonthDays - i), muted: true });
+  }
+  for (let d = 1; d <= daysInMonth; d++) {
+    cells.push({ date: new Date(year, month, d), muted: false });
+  }
+  while (cells.length % 7 !== 0) {
+    cells.push({ date: new Date(year, month + 1, cells.length - firstDow - daysInMonth + 1), muted: true });
+  }
+
+  const dayTasks = expandedDay ? taskMap[expandedDay] || [] : [];
+  const dayGoals = expandedDay ? goalMap[expandedDay] || [] : [];
+  const hourOf = (iso) => {
+    const match = iso && iso.match(/T(\d{2}):/);
+    return match ? Number(match[1]) : 9;
+  };
+
+  async function addAtHour(e, dayKey, hour) {
+    e.preventDefault();
+    if (!newTitle.trim()) return;
+    setSaving(true);
+    try {
+      const due = `${dayKey}T${pad(hour)}:00:00+05:30`;
+      await api("/api/tasks", "POST", { title: newTitle.trim(), due, steps: [newTitle.trim()] });
+      setNewTitle("");
+      setAddingHour(null);
+      showToast(`Scheduled for ${fmtHour(hour)}!`, "ok");
+      await refresh();
+    } catch (err) {
+      showToast(err.message, "err");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const wake = profile?.wake ?? 8;
+  const sleep = profile?.sleep ?? 22;
+
+  return (
+    <div className="stack">
+      <AnimatePresence mode="wait">
+        {!expandedDay ? (
+          <motion.section
+            key="month"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            className="card"
+          >
+            <div className="cal-head" style={{ marginBottom: "0.9rem" }}>
+              <div>
+                <strong style={{ fontSize: "1.1rem" }}>{monthLabel}</strong>
+                <small style={{ display: "block" }}>Click any date to open its 24-hour planner</small>
+              </div>
+              <div className="header-actions">
+                {notifPerm !== "granted" && notifPerm !== "unsupported" && (
+                  <button type="button" className="btn sun sm" onClick={enableNotifications}>
+                    <Bell size={15} /> Enable alerts
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn ghost sm"
+                  onClick={() => {
+                    setCursor(new Date(today.getFullYear(), today.getMonth(), 1));
+                    setExpandedDay(todayKey);
+                  }}
+                >
+                  Today (24h)
+                </button>
+                <div className="cal-nav">
+                  <button type="button" aria-label="Previous month" onClick={() => setCursor(new Date(year, month - 1, 1))}>
+                    <ChevronLeft size={15} />
+                  </button>
+                  <button type="button" aria-label="Next month" onClick={() => setCursor(new Date(year, month + 1, 1))}>
+                    <ChevronRight size={15} />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="cal-full-grid" style={{ marginBottom: "0.35rem" }}>
+              {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
+                <div key={d} className="cal-dow" style={{ textAlign: "center" }}>
+                  {d}
+                </div>
+              ))}
+            </div>
+
+            <div className="cal-full-grid">
+              {cells.map(({ date, muted }) => {
+                const k = keyOf(date);
+                const dTasks = taskMap[k] || [];
+                const dGoals = goalMap[k] || [];
+                const cls = ["cal-full-cell", muted ? "muted" : "", k === todayKey ? "today" : ""].filter(Boolean).join(" ");
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    className={cls}
+                    onClick={() => {
+                      setExpandedDay(k);
+                      setAddingHour(null);
+                    }}
+                  >
+                    <span className="cal-cell-num">{date.getDate()}</span>
+                    {dTasks.slice(0, 2).map((t) => (
+                      <span key={`t-${t.id}`} className="cal-pill">
+                        {t.title}
+                      </span>
+                    ))}
+                    {dGoals.slice(0, 1).map((g) => (
+                      <span key={`g-${g.id}`} className="cal-pill goal">
+                        {g.title}
+                      </span>
+                    ))}
+                    {dTasks.length + dGoals.length > 3 && (
+                      <small style={{ fontSize: "0.66rem" }}>+{dTasks.length + dGoals.length - 3} more</small>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </motion.section>
+        ) : (
+          <motion.section
+            key={`day-${expandedDay}`}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            className="card"
+          >
+            <div className="cal-head" style={{ marginBottom: "0.85rem" }}>
+              <div>
+                <strong style={{ fontSize: "1.12rem" }}>
+                  {expandedDay === todayKey ? `Today · ${expandedDay}` : expandedDay}
+                </strong>
+                <small style={{ display: "block" }}>
+                  24-hour planner · click any hour slot to schedule a task
+                </small>
+              </div>
+              <button
+                type="button"
+                className="btn ghost sm"
+                onClick={() => {
+                  setExpandedDay(null);
+                  setAddingHour(null);
+                }}
+              >
+                <ChevronLeft size={14} /> Back to month
+              </button>
+            </div>
+
+            {dayGoals.length > 0 && (
+              <div className="actions" style={{ marginTop: 0, marginBottom: "0.85rem" }}>
+                {dayGoals.map((g) => (
+                  <span key={g.id} className="cal-pill goal" style={{ fontSize: "0.78rem", padding: "0.28rem 0.65rem" }}>
+                    Goal target: {g.title}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            <div className="day-planner">
+              {Array.from({ length: 24 }, (_, hour) => {
+                const quiet = hour < wake || hour >= sleep;
+                const slotTasks = dayTasks.filter((t) => hourOf(t.due) === hour);
+                const isAdding = addingHour === hour;
+                return (
+                  <div key={hour} className={`hour-row${quiet ? " quiet" : ""}`}>
+                    <div className="hour-label">{fmtHour(hour)}</div>
+                    <div
+                      className="hour-body"
+                      onClick={() => {
+                        if (!isAdding) {
+                          setAddingHour(hour);
+                          setNewTitle("");
+                        }
+                      }}
+                    >
+                      {slotTasks.map((t) => (
+                        <div key={t.id} className="hour-task" onClick={(e) => e.stopPropagation()}>
+                          <span>{t.title}</span>
+                          <button
+                            type="button"
+                            className="btn sm"
+                            style={{ padding: "0.2rem 0.55rem", fontSize: "0.74rem" }}
+                            onClick={async () => {
+                              try {
+                                await api(`/api/tasks/${t.id}/done`, "POST");
+                                showToast("Task completed!", "ok");
+                                await refresh();
+                              } catch (err) {
+                                showToast(err.message, "err");
+                              }
+                            }}
+                          >
+                            <Check size={12} /> Done
+                          </button>
+                        </div>
+                      ))}
+
+                      {isAdding ? (
+                        <form
+                          className="hour-add-form"
+                          onClick={(e) => e.stopPropagation()}
+                          onSubmit={(e) => addAtHour(e, expandedDay, hour)}
+                        >
+                          <input
+                            type="text"
+                            maxLength={200}
+                            autoFocus
+                            placeholder={`Plan for ${fmtHour(hour)}…`}
+                            value={newTitle}
+                            onChange={(e) => setNewTitle(e.target.value)}
+                            required
+                          />
+                          <button type="submit" className="btn sun sm" disabled={saving}>
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            className="btn ghost sm"
+                            onClick={() => setAddingHour(null)}
+                          >
+                            <X size={13} />
+                          </button>
+                        </form>
+                      ) : (
+                        !slotTasks.length && (
+                          <small style={{ opacity: 0.45, fontSize: "0.75rem" }}>
+                            {quiet ? "Quiet hour · click to plan" : "+ Plan this hour"}
+                          </small>
+                        )
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </motion.section>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

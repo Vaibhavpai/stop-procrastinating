@@ -4,7 +4,7 @@ import logging
 from contextlib import asynccontextmanager, suppress
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
 
 from app import calls, db, handler, scheduler, web
 from app.config import env
@@ -37,6 +37,16 @@ async def guardrails(request: Request, call_next):
 
 app.include_router(web.router)
 app.include_router(calls.router)
+
+
+@app.get("/")
+def root():
+    return RedirectResponse("/dashboard")
+
+
+@app.get("/favicon.ico")
+def favicon():
+    return Response(status_code=204)
 
 
 @app.get("/health")

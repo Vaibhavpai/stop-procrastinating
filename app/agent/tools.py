@@ -17,10 +17,10 @@ ID = {"type": "integer"}
 DUE = {"type": "string", "description": "ISO 8601 datetime with +05:30"}
 
 SCHEMAS = [
-    _tool("add_task", "Save a new task broken into small steps.",
+    _tool("add_task", "Save a new task or reminder. Always set `due` when the user gives a time or asks to be reminded.",
           {"title": {"type": "string"},
            "steps": {"type": "array", "items": {"type": "string"},
-                     "description": "3 concrete steps; the first takes under 5 minutes"},
+                     "description": "1 short step (the title) for simple reminders, or 3 concrete steps for bigger tasks (first under 5 min)"},
            "due": DUE}, ["title", "steps"]),
     _tool("list_tasks", "List open tasks.", {}, []),
     _tool("complete_task", "Mark a task done.", {"task_id": ID}, ["task_id"]),
