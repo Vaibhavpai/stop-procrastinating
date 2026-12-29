@@ -19,7 +19,8 @@ Built for the **Sarvam Year-End Hackathon 2026** (*Stop Procrastinating* track).
 - **Extras:** 10-minute focus sprints (`start`/`focus`), weekly recap (`recap`), opt-in accountability buddy (`buddy` / `accept <code>` / `stop buddy`), and opt-in Twilio nudge calls (`call me on` / `call me off`, press `1` to start or `2` to snooze)
 
 ### Standalone Web App (`Lock In` React Dashboard)
-Served directly by FastAPI at `/dashboard#<signed-token>` (built with **React 19 + Vite 6 + Framer Motion + Lucide Icons** in a crisp **Neo-Brutalist Yellow + Blue + Soft Coral** theme with custom Lock In logo & favicon):
+Served directly by FastAPI at `/dashboard` (built with **React 19 + Vite 6 + Framer Motion + Lucide Icons** in a crisp **Neo-Brutalist Yellow + Blue + Soft Coral** theme with custom Lock In logo, favicon, and oversized outlined custom cursors):
+- **Login & Sign Up:** secure email/password auth (`hashlib.scrypt` + random salt, 7-day signed Bearer tokens, auto-redirect on expiry) **or** direct WhatsApp magic links (`/dashboard#<token>`). Optionally link your WhatsApp number on signup to auto-sync tasks and receive an instant **WhatsApp welcome message** (falls back to the `hello_world` template outside Meta's 24h window).
 - **Overview:** Animated Focus Hero (smooth slide/fade swap on **Mark done**), live sprint card, KPI cards with **animated fire streak**, **Daily motivation** quote card (ZenQuotes API), spring-animated **Weekly Momentum** chart with numeric counts, smoothly collapsing **Up next** queue, and skip-hour insight
 - **Focus Session:**
   - Daily motivational quote banner on top
@@ -31,9 +32,9 @@ Served directly by FastAPI at `/dashboard#<signed-token>` (built with **React 19
 - **Goals:** **Daily / Short-term / Long-term** goals with preset/custom durations, target dates, animated progress bars, check-ins, and completion tracking
 - **Weekly League:** Bronze → Silver → Gold → Platinum → Diamond tiers, real weekly XP scoring, **9 competitive bots** + real friends, Top 3 promotion / drop zones
 - **Friends & Streaks:** Shareable `SP-XXXXXX` friend codes, bidirectional add/remove, and privacy-safe streak leaderboard
-- **Assistant:** Direct LangGraph chat, **live mic recording (STT via `saaras:v4`)**, **Listen playback (TTS via `bulbul:v4-flash`)**, bill/PDF upload, quick prompt chips, and inline draft approval
+- **Assistant:** Direct LangGraph chat, **Connect with WhatsApp** quick bar, **live mic recording (STT via `saaras:v4`)**, **Listen playback (TTS via `bulbul:v4-flash`)**, bill/PDF upload, quick prompt chips, and inline draft approval
 - **Memory:** Save and semantically search notes in Supabase `pgvector`
-- **Profile & Settings:** Profile summary card with inline edit confirmation, wake/sleep quiet hours, **15-language picker** (also available in the **top header** on every tab!), accountability buddy, Twilio calls toggle, **Desktop Notifications + Sound + Background Web Push** test/controls, and `Delete my data`
+- **Profile & Settings:** Profile summary card with inline edit confirmation, **Account details** (email, WhatsApp link, account ID, language, active hours, member since) + **Edit email / password** (or *Set email & password* for WhatsApp-only users), custom **Neo-Brutalist 15-language dropdown** (also in the **top header** on every tab!), accountability buddy, Twilio calls toggle, **Desktop Notifications + Sound + Background Web Push** controls, and `Delete my data`
 
 ### Full 15 Indian Languages (UI + Voice + Agent)
 Selecting a language in the **top header dropdown** translates the UI via **Sarvam Mayura (`mayura:v1`) `/translate`**, cached in memory on the server and in `localStorage` in the browser:
@@ -121,12 +122,14 @@ app/
     dashboard.html   # Legacy single-file fallback
 frontend/
   public/logo.png    # Public logo asset copied into dist
-  src/App.jsx        # Sidebar React UI (Overview, Focus, Tasks, Calendar, Goals, League, Friends, Chat, Memory, Profile)
-  src/FocusMonitor.jsx # On-device MediaPipe head-pose + eye-gaze distraction monitor
-  src/notify.js      # Browser Notification API, Web Audio chime, Web Push subscription
-  src/i18n.js        # Frontend locale loader & localStorage cache
-  src/api.js         # API client & IST helpers
-  src/index.css      # Neo-Brutalist Yellow + Blue + Soft Coral design system & animations
+  src/App.jsx             # Sidebar React UI (Overview, Focus, Tasks, Calendar, Goals, League, Friends, Chat, Memory, Profile)
+  src/AuthScreen.jsx      # Neo-Brutalist Login & Sign Up screen (optional WhatsApp phone link)
+  src/LanguageDropdown.jsx # Custom Neo-Brutalist 15-language dropdown
+  src/FocusMonitor.jsx    # On-device MediaPipe head-pose + eye-gaze distraction monitor
+  src/notify.js           # Browser Notification API, Web Audio chime, Web Push subscription
+  src/i18n.js             # Frontend locale loader & localStorage cache
+  src/api.js              # API client, persistent token storage, 401 redirect, IST helpers
+  src/index.css           # Neo-Brutalist Yellow + Blue + Soft Coral design system, custom cursors & animations
   vite.config.js     # Builds directly into ../app/static/app
 scripts/
   smoke_sarvam.py    # Live smoke test for chat, TTS, STT, embeddings, and optional Document AI
@@ -156,6 +159,7 @@ Copy `.env.example` to `.env` and fill in:
 | `SARVAM_API_KEY` | Sarvam API key (starts with `sk_`) |
 | `WHATSAPP_TOKEN` | Meta System User access token (`whatsapp_business_messaging`, `whatsapp_business_management`) |
 | `WHATSAPP_PHONE_ID` | WhatsApp Cloud API Phone Number ID |
+| `WHATSAPP_NUMBER` | *(Optional)* Bot phone number for the **Open WhatsApp** link in the Assistant tab |
 | `WHATSAPP_VERIFY_TOKEN` | Secret string entered in Meta Webhook verification |
 | `WHATSAPP_APP_SECRET` | Meta App Secret (for webhook HMAC signature checks) |
 | `GRAPH_API_VERSION` | Meta Graph API version (e.g. `v25.0`) |
@@ -227,12 +231,21 @@ python -m scripts.smoke_sarvam path\to\bill.pdf # includes Document AI
 
 ---
 
-## Deploy
+## Deploy (Free Options)
 
-The included [Dockerfile](Dockerfile) serves both the FastAPI API and the compiled React frontend on a single container (no Node runtime required in production).
+The included [Dockerfile](Dockerfile) serves both the FastAPI API and the compiled React frontend (`app/static/app/`) on a single container (no Node runtime required in production), paired with **free Supabase Postgres + `pgvector`**.
 
-1. Use an **always-on** host (e.g., Railway, Fly.io, or a VPS) so scheduled reminders and morning plans don't sleep.
-2. Keep **Replicas = 1** so the built-in scheduler doesn't send duplicate nudges.
-3. Set all environment variables (including `PUBLIC_URL=https://<your-host>` and `VAPID_*` keys).
-4. Point the Meta WhatsApp webhook to `https://<your-host>/webhook` and subscribe to `messages`.
-5. For lowest latency, place your server in the same cloud region as your Supabase/Postgres instance.
+| Host | Free Tier | Always-on? | Notes |
+|---|---|---|---|
+| **Render (Free Web Service)** | 512 MB RAM, auto HTTPS | Sleeps after 15m idle | Easiest deploy; pair with a free 5-min [UptimeRobot](https://uptimerobot.com) ping to `/health` |
+| **Koyeb (Free Eco)** | 512 MB RAM, auto HTTPS | Sleeps unless pinged | Good EU/US region proximity to Supabase |
+| **Hugging Face Spaces (Docker)** | 2 vCPU, 16 GB RAM | Sleeps after 48h idle | Most generous free resources, no card required |
+| **Oracle Cloud Always Free** | Up to 4 ARM vCPU / 24 GB | **24/7 always-on** | Best permanent host |
+
+### Render Free deploy checklist (~5 minutes)
+1. Push your repo to GitHub (confirm `.env` is ignored and `app/static/app/` is committed).
+2. Create a **New Web Service** on [render.com](https://render.com) → connect your GitHub repo → **Docker** runtime → **Free** plan.
+3. Add all environment variables from `.env` (including `VAPID_*` keys and `PUBLIC_URL=https://<your-app>.onrender.com`).
+4. Keep **1 instance** so the built-in 15s scheduler never sends duplicate nudges.
+5. Add a free 5-minute HTTP monitor on [uptimerobot.com](https://uptimerobot.com) pointing to `https://<your-app>.onrender.com/health` so reminders stay awake.
+6. Update the Meta WhatsApp webhook to `https://<your-app>.onrender.com/webhook` and subscribe to `messages`.
