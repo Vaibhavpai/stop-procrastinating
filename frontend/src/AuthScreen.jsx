@@ -82,7 +82,7 @@ export default function AuthScreen({ onAuth, initialError = "" }) {
               <input
                 type="text"
                 maxLength={60}
-                placeholder="e.g., Vaibhav Pai"
+                placeholder="e.g., Alex Sharma"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
