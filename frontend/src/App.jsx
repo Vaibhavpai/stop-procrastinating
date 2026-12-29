@@ -42,6 +42,7 @@ import { api, clearStoredToken, fmtDue, fmtHour, getToken, initials, plusMinutes
 import AuthScreen from "./AuthScreen.jsx";
 import { EN_STRINGS, loadLocaleStrings } from "./i18n.js";
 import FocusMonitor from "./FocusMonitor.jsx";
+import LanguageDropdown from "./LanguageDropdown.jsx";
 import {
   hasAlertFired,
   markAlertFired,
@@ -378,42 +379,33 @@ export default function App() {
                 <p>{meta.sub}</p>
               </div>
               <div className="header-actions">
-                <label className="lang-picker" title="Switch language (15 Indian languages)">
-                  <Globe size={14} />
-                  <select
-                    aria-label="Language"
-                    value={data.profile?.lang || "en-IN"}
-                    onChange={async (e) => {
-                      const nextLang = e.target.value;
-                      const chosen = (data.languages || []).find((l) => l.code === nextLang);
-                      setTranslating(true);
-                      showToast(`Switching to ${chosen ? chosen.name : nextLang}…`);
-                      try {
-                        await api("/api/profile", "PUT", {
-                          name: data.profile.name || "",
-                          about: data.profile.about || "",
-                          wake: Number(data.profile.wake ?? 8),
-                          sleep: Number(data.profile.sleep ?? 22),
-                          lang: nextLang,
-                        });
-                        const dict = await loadLocaleStrings(nextLang, api);
-                        setStrings(dict);
-                        await refresh();
-                        showToast(`Language set to ${chosen ? `${chosen.name} (${chosen.native})` : nextLang}`, "ok");
-                      } catch (err) {
-                        showToast(err.message, "err");
-                      } finally {
-                        setTranslating(false);
-                      }
-                    }}
-                  >
-                    {(data.languages || [{ code: "en-IN", name: "English", native: "English (India)" }]).map((l) => (
-                      <option key={l.code} value={l.code}>
-                        {l.name} ({l.native})
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <LanguageDropdown
+                  languages={data.languages || [{ code: "en-IN", name: "English", native: "English (India)" }]}
+                  value={data.profile?.lang || "en-IN"}
+                  disabled={translating}
+                  onChange={async (nextLang) => {
+                    const chosen = (data.languages || []).find((l) => l.code === nextLang);
+                    setTranslating(true);
+                    showToast(`Switching to ${chosen ? chosen.name : nextLang}…`);
+                    try {
+                      await api("/api/profile", "PUT", {
+                        name: data.profile.name || "",
+                        about: data.profile.about || "",
+                        wake: Number(data.profile.wake ?? 8),
+                        sleep: Number(data.profile.sleep ?? 22),
+                        lang: nextLang,
+                      });
+                      const dict = await loadLocaleStrings(nextLang, api);
+                      setStrings(dict);
+                      await refresh();
+                      showToast(`Language set to ${chosen ? `${chosen.name} (${chosen.native})` : nextLang}`, "ok");
+                    } catch (err) {
+                      showToast(err.message, "err");
+                    } finally {
+                      setTranslating(false);
+                    }
+                  }}
+                />
                 {notifPerm !== "granted" && notifPerm !== "unsupported" && (
                   <button type="button" className="btn sun sm" onClick={enableNotifications}>
                     <Bell size={15} /> {t("btn_enable_alerts")}
@@ -502,6 +494,9 @@ export default function App() {
                   <ChatView
                     draft={data.draft}
                     defaultLang={data.profile?.lang || "en-IN"}
+                    whatsappUrl={data.whatsapp_url}
+                    whatsappLinked={Boolean(data.account?.whatsapp_linked)}
+                    whatsappPhone={data.account?.whatsapp_linked ? data.account.user_id : ""}
                     refresh={refresh}
                     showToast={showToast}
                     queuedPrompt={queuedPrompt}
@@ -1121,7 +1116,7 @@ function TasksView({ tasks, refresh, showToast, onBreakDown }) {
   );
 }
 
-function ChatView({ draft, defaultLang = "en-IN", refresh, showToast, queuedPrompt, clearQueuedPrompt }) {
+function ChatView({ draft, defaultLang = "en-IN", whatsappUrl = "", whatsappLinked = false, whatsappPhone = "", refresh, showToast, queuedPrompt, clearQueuedPrompt }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1306,6 +1301,28 @@ function ChatView({ draft, defaultLang = "en-IN", refresh, showToast, queuedProm
 
   return (
     <div className="card chat-card">
+      {whatsappUrl && (
+        <div className="wa-connect-bar">
+          <div>
+            <strong style={{ fontSize: "0.86rem", display: "block" }}>
+              {whatsappLinked ? `Connected to WhatsApp (+${whatsappPhone})` : "Connect with WhatsApp"}
+            </strong>
+            <small>
+              {whatsappLinked
+                ? "Chat, send voice notes, or share bills on WhatsApp — everything stays synced here."
+                : "Message the Lock In bot on WhatsApp for voice notes, bill scans & automatic nudges."}
+            </small>
+          </div>
+          <a
+            href={whatsappUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn sm wa-btn"
+          >
+            <MessageSquare size={14} /> Open WhatsApp
+          </a>
+        </div>
+      )}
       <div ref={logRef} className="chat-log" role="log" aria-live="polite">
         {messages.map((m, i) => (
           <motion.div

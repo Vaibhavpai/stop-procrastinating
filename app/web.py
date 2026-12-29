@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field, model_validator
 
@@ -20,7 +20,7 @@ from app import calls, db, extras, handler, i18n, languages, push, quotes
 from app.agent import graph, tools
 from app.config import env
 from app.rag import store
-from app.services import sarvam
+from app.services import sarvam, whatsapp
 
 router = APIRouter()
 STATIC_DIR = Path(__file__).parent / "static"
@@ -266,6 +266,7 @@ def me(user: str = Depends(current_user)):
         "quote": quotes.daily_quote(today),
         "languages": languages.LANGUAGES,
         "account": _account_state(user),
+        "whatsapp_url": f"https://wa.me/{''.join(ch for ch in (env('WHATSAPP_NUMBER') or '15556694091') if ch.isdigit())}?text=Hi%20Lock%20In!",
     }
 
 
@@ -847,7 +848,7 @@ class LoginIn(BaseModel):
 
 
 @router.post("/api/auth/signup")
-def auth_signup(body: SignupIn):
+def auth_signup(body: SignupIn, tasks: BackgroundTasks):
     email = _clean_text(body.email).lower()
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         raise HTTPException(422, detail="Enter a valid email address.")
@@ -863,8 +864,10 @@ def auth_signup(body: SignupIn):
     db.create_account(email, user_id, pw_hash)
     existing = db.get_profile(user_id)
     db.save_profile(user_id, name, existing["about"], existing["wake"], existing["sleep"], existing.get("lang", "en-IN"))
+    if len(digits) >= 10:
+        tasks.add_task(whatsapp.send_welcome, digits, name)
     token = make_token(user_id, ttl=7 * 86400)
-    return {"ok": True, "token": token, "email": email, "name": name}
+    return {"ok": True, "token": token, "email": email, "name": name, "welcome_queued": len(digits) >= 10}
 
 
 @router.post("/api/auth/login")

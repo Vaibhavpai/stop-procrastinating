@@ -3276,3 +3276,136 @@ input[type="datetime-local"],
 textarea {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cpath d='M12 5 H24 M12 31 H24 M18 5 V31' fill='none' stroke='%23FFFFFF' stroke-width='6.5' stroke-linecap='round'/%3E%3Cpath d='M12 5 H24 M12 31 H24 M18 5 V31' fill='none' stroke='%23141414' stroke-width='2.8' stroke-linecap='round'/%3E%3C/svg%3E") 18 18, text !important;
 }
+
+/* === Custom Neo-Brutalist Language Dropdown === */
+.lang-dd {
+  position: relative;
+  display: inline-block;
+}
+
+.lang-dd-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.4rem 0.72rem;
+  border: 2px solid #141414;
+  border-radius: 0.6rem;
+  background: #ffffff;
+  color: #141414;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  box-shadow: 2px 2px 0 #141414;
+  transition: transform 0.1s ease, box-shadow 0.1s ease, background-color 0.12s ease;
+}
+
+.lang-dd-trigger:hover:not(:disabled),
+.lang-dd-trigger.open {
+  background: #fff3b0;
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 #141414;
+}
+
+.lang-dd-current small {
+  font-weight: 600;
+  color: #525252;
+}
+
+.lang-dd-menu {
+  position: absolute;
+  top: calc(100% + 0.45rem);
+  right: 0;
+  width: 14.5rem;
+  max-height: 20rem;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  padding: 0.35rem;
+  background: #ffffff;
+  border: 2.5px solid #141414;
+  border-radius: 0.8rem;
+  box-shadow: 5px 5px 0 #141414;
+  z-index: 90;
+}
+
+.lang-dd-menu::-webkit-scrollbar {
+  width: 8px;
+}
+.lang-dd-menu::-webkit-scrollbar-thumb {
+  background: #ffd84d;
+  border: 1.5px solid #141414;
+  border-radius: 99px;
+}
+
+.lang-dd-item {
+  width: 100%;
+  border: 1.5px solid transparent;
+  background: transparent;
+  color: #141414;
+  font: inherit;
+  padding: 0.46rem 0.62rem;
+  border-radius: 0.55rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  text-align: left;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.lang-dd-item:hover {
+  background: #fff3b0;
+  border-color: #141414;
+}
+
+.lang-dd-item.active {
+  background: #4d96ff;
+  color: #ffffff;
+  border-color: #141414;
+}
+
+.lang-dd-item.active small {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.lang-dd-names {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.lang-dd-names strong {
+  font-size: 0.82rem;
+}
+
+.lang-dd-names small {
+  font-size: 0.72rem;
+  color: #525252;
+}
+
+/* Connect with WhatsApp bar inside Assistant tab */
+.wa-connect-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.75rem 0.9rem;
+  margin-bottom: 0.65rem;
+  border: 2px solid #141414;
+  border-radius: 0.8rem;
+  background: #dcfce7;
+  box-shadow: 2px 2px 0 #141414;
+}
+
+.wa-btn {
+  background: #25d366 !important;
+  color: #052e16 !important;
+  border: 2px solid #141414 !important;
+  flex-shrink: 0;
+}
+
+.wa-btn:hover {
+  background: #1ebe5b !important;
+  color: #052e16 !important;
+}
