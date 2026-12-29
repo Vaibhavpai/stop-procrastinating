@@ -548,6 +548,17 @@ function TodayView({ data, t = (k) => k, first, nextTasks, weekDone, sprintSec, 
 
   return (
     <>
+      {data.quote && (
+        <section className="focus-quote-bar" style={{ marginBottom: "1rem" }}>
+          <Sparkles size={18} style={{ flexShrink: 0 }} />
+          <div>
+            <div className="quote-eyebrow" style={{ marginBottom: "0.15rem" }}>
+              {t("daily_motivation")}
+            </div>
+            <p>"{data.quote}"</p>
+          </div>
+        </section>
+      )}
       <div className="kpi-grid">
         <div className="kpi">
           <div className="kpi-top">
@@ -858,15 +869,6 @@ function TodayView({ data, t = (k) => k, first, nextTasks, weekDone, sprintSec, 
               </button>
             </div>
           </section>
-
-          {data.quote && (
-            <section className="card quote-card">
-              <div className="quote-eyebrow">
-                <Sparkles size={13} /> {t("daily_motivation")}
-              </div>
-              <p className="quote-text">"{data.quote}"</p>
-            </section>
-          )}
         </div>
       </div>
     </>
