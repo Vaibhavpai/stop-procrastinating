@@ -15,6 +15,7 @@ import {
   Globe,
   LayoutDashboard,
   ListTodo,
+  LogOut,
   Menu,
   MessageSquare,
   Mic,
@@ -37,7 +38,8 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { api, fmtDue, fmtHour, initials, plusMinutesIST, toISTIso } from "./api.js";
+import { api, clearStoredToken, fmtDue, fmtHour, getToken, initials, plusMinutesIST, toISTIso } from "./api.js";
+import AuthScreen from "./AuthScreen.jsx";
 import { EN_STRINGS, loadLocaleStrings } from "./i18n.js";
 import FocusMonitor from "./FocusMonitor.jsx";
 import {
@@ -199,6 +201,16 @@ export default function App() {
   }, [data?.profile?.lang]);
 
   useEffect(() => {
+    const onExpired = () => {
+      setData(null);
+      setLoadError("Session expired — please log in again.");
+    };
+    window.addEventListener("lockin:auth-expired", onExpired);
+    return () => window.removeEventListener("lockin:auth-expired", onExpired);
+  }, []);
+
+  useEffect(() => {
+    if (!getToken()) return;
     refresh().catch((e) => setLoadError(e.message));
   }, [refresh]);
 
@@ -224,8 +236,16 @@ export default function App() {
     setNavOpen(false);
   };
 
-  if (loadError && !data) {
-    return <div className="center-screen">{loadError}</div>;
+  if (!getToken() || (loadError && !data)) {
+    return (
+      <AuthScreen
+        initialError={getToken() ? loadError : ""}
+        onAuth={() => {
+          setLoadError("");
+          refresh().catch((e) => setLoadError(e.message));
+        }}
+      />
+    );
   }
 
   if (!data) {
@@ -324,6 +344,18 @@ export default function App() {
                   {fmtHour(data.profile.wake)} – {fmtHour(data.profile.sleep)} IST
                 </small>
               </div>
+            </button>
+            <button
+              type="button"
+              className="btn ghost sm"
+              style={{ width: "100%", marginTop: "0.45rem", justifyContent: "center" }}
+              onClick={() => {
+                clearStoredToken();
+                setData(null);
+                setLoadError("");
+              }}
+            >
+              <LogOut size={14} /> Log out
             </button>
           </div>
         </aside>
@@ -1122,7 +1154,7 @@ function ChatView({ draft, defaultLang = "en-IN", refresh, showToast, queuedProm
         const res = await fetch("/api/voice/speak", {
           method: "POST",
           headers: {
-            Authorization: "Bearer " + window.location.hash.slice(1),
+            Authorization: "Bearer " + getToken(),
             "Content-Type": "application/json",
           },
           body: JSON.stringify({ text: text.slice(0, 1400), language: language || defaultLang }),
@@ -1506,6 +1538,14 @@ function ProfileView({ data, refresh, showToast, notifPerm, soundOn, setSoundOn,
   const [formErr, setFormErr] = useState("");
   const [buddyCode, setBuddyCode] = useState("");
   const [confirmWipe, setConfirmWipe] = useState(false);
+  const [editingAcct, setEditingAcct] = useState(false);
+  const [acctForm, setAcctForm] = useState({
+    email: data.account?.email || "",
+    current_password: "",
+    new_password: "",
+  });
+  const [acctBusy, setAcctBusy] = useState(false);
+  const [acctErr, setAcctErr] = useState("");
 
   useEffect(() => {
     setForm(data.profile);
@@ -1547,6 +1587,133 @@ function ProfileView({ data, refresh, showToast, notifPerm, soundOn, setSoundOn,
                 </button>
               </div>
               <p className="about">{data.profile.about || "Add a short note about what you're working on."}</p>
+              <div style={{ marginTop: "1rem", paddingTop: "0.85rem", borderTop: "1.5px solid #141414" }}>
+                <strong style={{ fontSize: "0.78rem", textTransform: "uppercase", letterSpacing: "0.06em", color: "#525252" }}>
+                  Account details
+                </strong>
+                <div className="xp-rule">
+                  <span>Email</span>
+                  <strong>{data.account?.email || "Not set (WhatsApp login)"}</strong>
+                </div>
+                <div className="xp-rule">
+                  <span>WhatsApp</span>
+                  <strong>
+                    {data.account?.whatsapp_linked ? `+${data.account.user_id}` : "Not linked"}
+                  </strong>
+                </div>
+                <div className="xp-rule">
+                  <span>Account ID</span>
+                  <strong style={{ fontSize: "0.82rem", fontFamily: "monospace" }}>
+                    {data.account?.user_id || "—"}
+                  </strong>
+                </div>
+                <div className="xp-rule">
+                  <span>Language</span>
+                  <strong>
+                    {(() => {
+                      const l = (data.languages || []).find((x) => x.code === (data.profile.lang || "en-IN"));
+                      return l ? `${l.name} (${l.native})` : "English";
+                    })()}
+                  </strong>
+                </div>
+                <div className="xp-rule">
+                  <span>Active hours</span>
+                  <strong>
+                    {fmtHour(data.profile.wake)} – {fmtHour(data.profile.sleep)} IST
+                  </strong>
+                </div>
+                {data.account?.created && (
+                  <div className="xp-rule">
+                    <span>Member since</span>
+                    <strong>{new Date(data.account.created).toLocaleDateString()}</strong>
+                  </div>
+                )}
+                {!editingAcct ? (
+                  <div className="actions" style={{ marginTop: "0.75rem" }}>
+                    <button
+                      type="button"
+                      className="btn soft sm"
+                      onClick={() => {
+                        setAcctForm({
+                          email: data.account?.email || "",
+                          current_password: "",
+                          new_password: "",
+                        });
+                        setAcctErr("");
+                        setEditingAcct(true);
+                      }}
+                    >
+                      {data.account?.email ? "Edit email / password" : "Set email & password"}
+                    </button>
+                  </div>
+                ) : (
+                  <form
+                    style={{ marginTop: "0.85rem", paddingTop: "0.8rem", borderTop: "1.5px dashed rgba(20,20,20,0.2)" }}
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      setAcctBusy(true);
+                      setAcctErr("");
+                      try {
+                        await api("/api/account", "PUT", acctForm);
+                        await refresh();
+                        setEditingAcct(false);
+                        setAcctForm({ email: "", current_password: "", new_password: "" });
+                        showToast("Account details updated!", "ok");
+                      } catch (err) {
+                        setAcctErr(err.message);
+                      } finally {
+                        setAcctBusy(false);
+                      }
+                    }}
+                  >
+                    <label>
+                      Email
+                      <input
+                        type="email"
+                        maxLength={120}
+                        placeholder="you@example.com"
+                        value={acctForm.email}
+                        onChange={(e) => setAcctForm({ ...acctForm, email: e.target.value })}
+                        required={!data.account?.email}
+                      />
+                    </label>
+                    {data.account?.email && (
+                      <label>
+                        Current password
+                        <input
+                          type="password"
+                          maxLength={128}
+                          placeholder="Required to save changes"
+                          value={acctForm.current_password}
+                          onChange={(e) => setAcctForm({ ...acctForm, current_password: e.target.value })}
+                          required
+                        />
+                      </label>
+                    )}
+                    <label>
+                      New password {data.account?.email ? <small>(leave blank to keep current)</small> : ""}
+                      <input
+                        type="password"
+                        minLength={acctForm.new_password ? 6 : 0}
+                        maxLength={128}
+                        placeholder="At least 6 characters"
+                        value={acctForm.new_password}
+                        onChange={(e) => setAcctForm({ ...acctForm, new_password: e.target.value })}
+                        required={!data.account?.email}
+                      />
+                    </label>
+                    {acctErr && <div className="auth-err">{acctErr}</div>}
+                    <div className="actions">
+                      <button type="submit" className="btn sun sm" disabled={acctBusy}>
+                        {acctBusy ? "Saving…" : "Save account"}
+                      </button>
+                      <button type="button" className="btn ghost sm" onClick={() => setEditingAcct(false)}>
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
               {savedOk && (
                 <p className="status-ok" style={{ marginTop: "0.75rem", display: "flex", alignItems: "center", gap: "0.3rem" }}>
                   <CheckCircle2 size={15} /> Profile saved

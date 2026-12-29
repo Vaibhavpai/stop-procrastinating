@@ -52,6 +52,12 @@ CREATE TABLE IF NOT EXISTS push_subs(
   auth TEXT,
   created TIMESTAMPTZ DEFAULT now()
 );
+CREATE TABLE IF NOT EXISTS accounts(
+  email TEXT PRIMARY KEY,
+  "user" TEXT UNIQUE,
+  password_hash TEXT,
+  created TIMESTAMPTZ DEFAULT now()
+);
 """
 _ready_dsn: str | None = None
 _pool_dsn: str | None = None
@@ -193,7 +199,7 @@ def delete_user(user):
     query('DELETE FROM friends WHERE friend=%s', (user,))
     for table in ("tasks", "history", "docs", "drafts", "events", "plans", "profiles",
                   "sprints", "buddies", "contacts", "callers", "goals", "friend_codes",
-                  "friends", "push_subs"):
+                  "friends", "push_subs", "accounts"):
         query(f'DELETE FROM {table} WHERE "user"=%s', (user,))
 
 
@@ -362,3 +368,34 @@ def list_push_subs(user):
 
 def delete_push_sub(user, endpoint):
     query('DELETE FROM push_subs WHERE "user"=%s AND endpoint=%s', (user, endpoint))
+
+
+def create_account(email: str, user: str, password_hash: str):
+    query(
+        'INSERT INTO accounts(email,"user",password_hash) VALUES (%s,%s,%s)',
+        (email.lower().strip(), user, password_hash),
+    )
+
+
+def get_account_by_email(email: str):
+    rows = query(
+        'SELECT email,"user",password_hash FROM accounts WHERE email=%s',
+        (email.lower().strip(),),
+    )
+    return rows[0] if rows else None
+
+
+def get_account_by_user(user: str):
+    rows = query(
+        'SELECT email,"user",password_hash,created FROM accounts WHERE "user"=%s',
+        (user,),
+    )
+    return rows[0] if rows else None
+
+
+def update_account_email(user: str, new_email: str):
+    query('UPDATE accounts SET email=%s WHERE "user"=%s', (new_email.lower().strip(), user))
+
+
+def update_account_password(user: str, password_hash: str):
+    query('UPDATE accounts SET password_hash=%s WHERE "user"=%s', (password_hash, user))

@@ -1,7 +1,42 @@
-const getToken = () => window.location.hash.slice(1);
+const TOKEN_KEY = "lockin_auth_token";
+
+export function getToken() {
+  const hash = window.location.hash.slice(1);
+  if (hash && hash.includes(".")) {
+    try {
+      localStorage.setItem(TOKEN_KEY, hash);
+    } catch {}
+    return hash;
+  }
+  try {
+    return localStorage.getItem(TOKEN_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function setStoredToken(token) {
+  try {
+    localStorage.setItem(TOKEN_KEY, token);
+  } catch {}
+  try {
+    window.history.replaceState(null, "", window.location.pathname);
+  } catch {}
+}
+
+export function clearStoredToken() {
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+  } catch {}
+  try {
+    window.history.replaceState(null, "", window.location.pathname);
+  } catch {}
+}
 
 export async function api(path, method = "GET", body, isForm = false) {
-  const headers = { Authorization: "Bearer " + getToken() };
+  const token = getToken();
+  const headers = {};
+  if (token) headers.Authorization = "Bearer " + token;
   if (!isForm && body !== undefined) {
     headers["Content-Type"] = "application/json";
   }
@@ -16,10 +51,14 @@ export async function api(path, method = "GET", body, isForm = false) {
       detail = (await res.json()).detail || "";
     } catch {}
     if (res.status === 401) {
-      throw new Error("This link has expired. Send 'dashboard' on WhatsApp for a new one.");
+      if (!path.startsWith("/api/auth/")) {
+        clearStoredToken();
+        window.dispatchEvent(new Event("lockin:auth-expired"));
+      }
+      throw new Error(detail || "Session expired — please log in again.");
     }
     if (res.status === 422) {
-      throw new Error(detail || "Quiet hour must be later than the morning plan hour.");
+      throw new Error(detail || "Please check your input and try again.");
     }
     throw new Error(detail || "Couldn't reach the server. Try again.");
   }

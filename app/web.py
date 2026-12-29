@@ -265,6 +265,18 @@ def me(user: str = Depends(current_user)):
         "friend_count": len(db.list_friends(user)),
         "quote": quotes.daily_quote(today),
         "languages": languages.LANGUAGES,
+        "account": _account_state(user),
+    }
+
+
+def _account_state(user: str):
+    acct = db.get_account_by_user(user)
+    is_phone = user.isdigit() and len(user) >= 10
+    return {
+        "email": acct["email"] if acct else None,
+        "user_id": user,
+        "whatsapp_linked": is_phone,
+        "created": acct["created"].isoformat() if acct and acct.get("created") else None,
     }
 
 
@@ -802,3 +814,105 @@ def focus_start(body: FocusStartIn, user: str = Depends(current_user)):
         (user, ends),
     )
     return {"ok": True, "sprint": _sprint_state(user), "duration_minutes": body.duration_minutes}
+
+
+def _hash_password(password: str) -> str:
+    salt = secrets.token_hex(16)
+    dk = hashlib.scrypt(password.encode("utf-8"), salt=salt.encode("ascii"), n=2**14, r=8, p=1)
+    return f"scrypt${salt}${base64.b64encode(dk).decode('ascii')}"
+
+
+def _verify_password(password: str, stored: str) -> bool:
+    try:
+        scheme, salt, digest_b64 = stored.split("$", 2)
+        if scheme != "scrypt":
+            return False
+        dk = hashlib.scrypt(password.encode("utf-8"), salt=salt.encode("ascii"), n=2**14, r=8, p=1)
+        expected = base64.b64decode(digest_b64.encode("ascii"))
+        return hmac.compare_digest(dk, expected)
+    except Exception:
+        return False
+
+
+class SignupIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    email: str = Field(min_length=4, max_length=120)
+    password: str = Field(min_length=6, max_length=128)
+    phone: str = Field("", max_length=20)
+
+
+class LoginIn(BaseModel):
+    email: str = Field(min_length=4, max_length=120)
+    password: str = Field(min_length=1, max_length=128)
+
+
+@router.post("/api/auth/signup")
+def auth_signup(body: SignupIn):
+    email = _clean_text(body.email).lower()
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise HTTPException(422, detail="Enter a valid email address.")
+    _rate_limit(email, "auth", 10)
+    if db.get_account_by_email(email):
+        raise HTTPException(409, detail="An account with this email already exists. Try logging in.")
+    digits = "".join(ch for ch in body.phone if ch.isdigit())
+    user_id = digits if len(digits) >= 10 else f"web_{secrets.token_hex(8)}"
+    if db.get_account_by_user(user_id):
+        raise HTTPException(409, detail="This WhatsApp number is already linked to an account.")
+    name = _clean_text(body.name)
+    pw_hash = _hash_password(body.password)
+    db.create_account(email, user_id, pw_hash)
+    existing = db.get_profile(user_id)
+    db.save_profile(user_id, name, existing["about"], existing["wake"], existing["sleep"], existing.get("lang", "en-IN"))
+    token = make_token(user_id, ttl=7 * 86400)
+    return {"ok": True, "token": token, "email": email, "name": name}
+
+
+@router.post("/api/auth/login")
+def auth_login(body: LoginIn):
+    email = _clean_text(body.email).lower()
+    _rate_limit(email, "auth", 15)
+    acct = db.get_account_by_email(email)
+    if not acct or not _verify_password(body.password, acct["password_hash"]):
+        raise HTTPException(401, detail="Invalid email or password.")
+    prof = db.get_profile(acct["user"])
+    token = make_token(acct["user"], ttl=7 * 86400)
+    return {"ok": True, "token": token, "email": acct["email"], "name": prof.get("name", "")}
+
+
+class AccountUpdateIn(BaseModel):
+    email: str = Field("", max_length=120)
+    current_password: str = Field("", max_length=128)
+    new_password: str = Field("", max_length=128)
+
+
+@router.put("/api/account")
+def update_account(body: AccountUpdateIn, user: str = Depends(current_user)):
+    _rate_limit(user, "account_update", 10)
+    acct = db.get_account_by_user(user)
+    new_email = _clean_text(body.email).lower()
+    if new_email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", new_email):
+        raise HTTPException(422, detail="Enter a valid email address.")
+    if body.new_password and len(body.new_password) < 6:
+        raise HTTPException(422, detail="New password must be at least 6 characters.")
+
+    if not acct:
+        if not new_email or not body.new_password:
+            raise HTTPException(422, detail="Enter both an email and a password (6+ chars) to enable web login.")
+        if db.get_account_by_email(new_email):
+            raise HTTPException(409, detail="That email is already used by another account.")
+        db.create_account(new_email, user, _hash_password(body.new_password))
+        return {"ok": True, "account": _account_state(user)}
+
+    if not new_email and not body.new_password:
+        raise HTTPException(422, detail="Enter a new email or password to update.")
+    if not body.current_password or not _verify_password(body.current_password, acct["password_hash"]):
+        raise HTTPException(401, detail="Current password is incorrect.")
+
+    if new_email and new_email != acct["email"]:
+        existing = db.get_account_by_email(new_email)
+        if existing and existing["user"] != user:
+            raise HTTPException(409, detail="That email is already used by another account.")
+        db.update_account_email(user, new_email)
+    if body.new_password:
+        db.update_account_password(user, _hash_password(body.new_password))
+    return {"ok": True, "account": _account_state(user)}
