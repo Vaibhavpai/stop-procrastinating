@@ -32,7 +32,7 @@ async def guardrails(request: Request, call_next):
         response = JSONResponse({"detail": "Internal server error."}, status_code=500)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
-    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     return response
 
 

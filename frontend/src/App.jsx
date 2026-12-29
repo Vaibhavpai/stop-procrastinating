@@ -3106,9 +3106,10 @@ function FocusView({ quote, sprintSec, sprintText, soundOn, refresh, showToast }
           {ytEmbedId && (
             <div className="embed-frame">
               <iframe
-                src={`https://www.youtube.com/embed/${ytEmbedId}`}
+                src={`https://www.youtube-nocookie.com/embed/${ytEmbedId}?rel=0`}
                 title="YouTube study video"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                referrerPolicy="strict-origin-when-cross-origin"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                 allowFullScreen
               />
             </div>
