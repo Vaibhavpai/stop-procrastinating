@@ -7,3 +7,5 @@ langgraph
 tzdata
 psycopg[binary]
 pywebpush
+
+python-multipart
