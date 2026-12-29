@@ -1,5 +1,14 @@
 .env
+.env.*
 .git
 .venv
 __pycache__
+*.pyc
+.pytest_cache
 data.db
+frontend
+tests
+README.md
+PLAN.md
+.DS_Store
+Thumbs.db
