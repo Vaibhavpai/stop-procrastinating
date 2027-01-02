@@ -1,5 +1,6 @@
 import inspect
 import json
+import re
 from datetime import datetime
 from typing import TypedDict
 from zoneinfo import ZoneInfo
@@ -13,7 +14,8 @@ from app.services import sarvam
 PROMPT = """You help the user lock in and stop procrastinating. Now: {now}.
 Reply in the same language and script as the user's latest message, including code-mixed speech.
 Be short. Use tools for every task change; never claim a change you did not make.
-When creating multiple tasks at once, call `add_task` in parallel in the same turn whenever possible.
+When creating multiple tasks at once, call `add_task` in parallel in the same turn (max 6 per turn). Never write raw tool syntax in your reply.
+If the user asks for more than 6 tasks at once (e.g. a whole week), create the first 6 tasks and offer to add the rest next.
 When the user asks to undo or delete tasks, look up ids with `list_tasks` and call `delete_task` (in parallel if multiple).
 When the user asks for a simple reminder (e.g., "remind me to...", "check on rice", "drink water at 5pm"):
 always pass the exact IST `due` time to `add_task` with a single short step matching the title, and reply
@@ -90,6 +92,16 @@ async def run(user: str, text: str, untrusted: bool = False) -> str:
     state = await graph.ainvoke({"user": user, "messages": messages, "rounds": 0,
                                  "allowed": UNTRUSTED_TOOLS if untrusted else set(FUNCTIONS)})
     reply = state["messages"][-1].get("content")
+    if reply and ("<|tool_call" in reply or "tool_calls_section" in reply):
+        reply = re.sub(r"<\|tool_calls?_section_begin\|>.*", "", reply, flags=re.S).strip()
+        reply = re.sub(r"<\|tool_call_begin\|>.*", "", reply, flags=re.S).strip()
+        tool_msgs = [m for m in state["messages"] if m.get("role") == "tool"]
+        note = (
+            f"I processed {len(tool_msgs)} action(s), then hit a limit. Send the remaining tasks in a smaller batch (up to 6 at a time)!"
+            if tool_msgs
+            else "That was too many tasks in one message — try sending 1–2 days (up to 6 tasks) at a time so I can add them cleanly."
+        )
+        reply = f"{reply}\n\n{note}".strip() if reply else note
     if not reply:
         tool_msgs = [m for m in state["messages"] if m.get("role") == "tool"]
         if tool_msgs:
