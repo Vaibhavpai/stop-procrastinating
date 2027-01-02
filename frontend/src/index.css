@@ -1613,11 +1613,14 @@ textarea:focus {
 /* Dedicated Calendar & 24-Hour Planner */
 .cal-full-grid {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 0.4rem;
+  width: 100%;
 }
 
 .cal-full-cell {
+  min-width: 0;
+  overflow: hidden;
   min-height: 5.2rem;
   border: 1px solid var(--line);
   background: var(--bg);
@@ -1658,6 +1661,8 @@ textarea:focus {
 }
 
 .cal-pill {
+  display: block;
+  max-width: 100%;
   font-size: 0.68rem;
   font-weight: 600;
   padding: 0.12rem 0.4rem;
