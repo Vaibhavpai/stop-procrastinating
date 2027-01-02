@@ -170,6 +170,11 @@ def reschedule_task(user, task_id, due):
     return {"ok": n == 1}
 
 
+def delete_task(user, task_id):
+    n = query('DELETE FROM tasks WHERE id=%s AND "user"=%s', (task_id, user))
+    return {"ok": n == 1}
+
+
 def add_history(user, role, content):
     query('INSERT INTO history("user",role,content) VALUES (%s,%s,%s)', (user, role, content))
 

@@ -24,6 +24,7 @@ SCHEMAS = [
            "due": DUE}, ["title", "steps"]),
     _tool("list_tasks", "List open tasks.", {}, []),
     _tool("complete_task", "Mark a task done.", {"task_id": ID}, ["task_id"]),
+    _tool("delete_task", "Permanently delete/undo a task by id.", {"task_id": ID}, ["task_id"]),
     _tool("reschedule_task", "Change a task's due time.",
           {"task_id": ID, "due": DUE}, ["task_id", "due"]),
     _tool("shrink_task", "Put a tiny 2-minute step first when the user feels stuck or tired.",
@@ -65,6 +66,14 @@ def shrink_task(user, task_id, first_step):
     return db.set_first_step(user, task_id, first_step)
 
 
+def delete_task(user, task_id):
+    task = db.get_task(user, task_id)
+    if not task:
+        return {"ok": False, "error": "task not found"}
+    out = db.delete_task(user, task_id)
+    return {**out, "deleted": task["title"]} if out["ok"] else out
+
+
 def calendar_link(user, task_id):
     task = db.get_task(user, task_id)
     if not task or not task["due"]:
@@ -89,5 +98,5 @@ def draft_message(user, recipient, body):
 
 
 FUNCTIONS = {f.__name__: f for f in
-             (db.add_task, db.list_tasks, complete_task, reschedule_task, shrink_task,
+             (db.add_task, db.list_tasks, complete_task, delete_task, reschedule_task, shrink_task,
               calendar_link, save_note, search_notes, draft_message)}
