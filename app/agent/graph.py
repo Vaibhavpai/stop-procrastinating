@@ -13,6 +13,7 @@ from app.services import sarvam
 PROMPT = """You help the user lock in and stop procrastinating. Now: {now}.
 Reply in the same language and script as the user's latest message, including code-mixed speech.
 Be short. Use tools for every task change; never claim a change you did not make.
+When creating multiple tasks at once, call `add_task` in parallel in the same turn whenever possible.
 When the user asks for a simple reminder (e.g., "remind me to...", "check on rice", "drink water at 5pm"):
 always pass the exact IST `due` time to `add_task` with a single short step matching the title, and reply
 with a brief confirmation of the reminder and time — do NOT list 3 steps.
@@ -59,7 +60,7 @@ async def tools(state: State):
 
 
 def route(state: State):
-    return "tools" if state["messages"][-1].get("tool_calls") and state["rounds"] < 5 else END
+    return "tools" if state["messages"][-1].get("tool_calls") and state["rounds"] < 12 else END
 
 
 builder = StateGraph(State)
@@ -87,7 +88,13 @@ async def run(user: str, text: str, untrusted: bool = False) -> str:
                 *db.recent_history(user), {"role": "user", "content": text}]
     state = await graph.ainvoke({"user": user, "messages": messages, "rounds": 0,
                                  "allowed": UNTRUSTED_TOOLS if untrusted else set(FUNCTIONS)})
-    reply = state["messages"][-1].get("content") or "Sorry, I got stuck. Try again?"
+    reply = state["messages"][-1].get("content")
+    if not reply:
+        tool_msgs = [m for m in state["messages"] if m.get("role") == "tool"]
+        if tool_msgs:
+            reply = f"Done — I processed {len(tool_msgs)} action(s). Check your Tasks tab to see the latest updates."
+        else:
+            reply = "Sorry, I got stuck. Try breaking that into a shorter message?"
     db.add_history(user, "user", "[shared content]" if untrusted else text)
     db.add_history(user, "assistant", reply)
     return reply

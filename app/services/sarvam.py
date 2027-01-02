@@ -25,7 +25,7 @@ async def _get(path):
 async def chat(messages, tools):
     d = await _post("/v2/chat/completions", json={
         "model": "sarvam-105b", "messages": messages, "tools": tools,
-        "max_tokens": 2000, "reasoning_effort": "low"})
+        "max_tokens": 4000, "reasoning_effort": "low"})
     return d["choices"][0]["message"]
 
 
